@@ -55,11 +55,17 @@ def _montar_contexto_chamado(ticket) -> dict:
         "descricao": ticket.descricao,
         "status": _valor_enum(ticket.status),
         "prioridade": _valor_enum(ticket.prioridade),
+        "prioridade_justificativa": ticket.prioridade_justificativa,
+        "prioridade_origem": ticket.prioridade_origem,
         "tipo_problema": ticket.tipo_problema,
         "servico": ticket.servico.nome if ticket.servico else None,
         "unidade": ticket.unidade.nome if ticket.unidade else None,
+        "tecnico": ticket.tecnico.nome if ticket.tecnico else None,
         "data_criacao": (
             ticket.data_criacao.isoformat() if ticket.data_criacao else None
+        ),
+        "data_atualizacao": (
+            ticket.data_atualizacao.isoformat() if ticket.data_atualizacao else None
         ),
     }
 
@@ -126,4 +132,5 @@ async def chat(
         resposta=resultado.resposta,
         modelo=resultado.modelo,
         fontes=resultado.fontes,
+        sugestoes=resultado.sugestoes,
     )

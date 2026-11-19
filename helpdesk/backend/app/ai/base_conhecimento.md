@@ -65,7 +65,27 @@ pode alterar o status, mas não pode alterar a prioridade definida pela IA.
 ## Administradores
 
 Administradores acessam o "Painel" para acompanhar os chamados em tempo real.
-Também gerenciam unidades e setores do sistema.
+Também gerenciam unidades, setores, serviços e convites.
+
+## Lotação e área de atuação dos técnicos
+
+Ao convidar um funcionário como técnico, o administrador informa
+obrigatoriamente a unidade, o setor e a área de atuação. A área de atuação é
+o serviço no qual o técnico irá realizar seus atendimentos nos chamados.
+
+Esses dados são gravados no cadastro do técnico e aparecem no perfil dele.
+Quando o setor não é informado, o sistema usa "Suporte de TI" como padrão.
+A unidade padrão dos cadastros sem informação é a "Matriz".
+
+Técnicos enxergam a fila de chamados e podem alterar o status, mas não a
+prioridade nem a lotação definida pelo administrador.
+
+## Serviços
+
+Os serviços cadastrados aparecem na tela inicial e no formulário "Novo
+chamado". Cada chamado é vinculado a um serviço, que também representa a área
+de atuação dos técnicos. Se não houver um serviço adequado, descreva o caso
+no chamado para a equipe analisar.
 
 ## Unidades e setores
 
@@ -77,8 +97,13 @@ Também gerenciam unidades e setores do sistema.
 
 1. Na tela de login, clique em "Esqueceu a senha?".
 2. Informe seu e-mail.
-3. Use o token gerado para acessar a tela de redefinição.
+3. Use o token gerado para acessar a tela de redefinição. Sem e-mail
+   configurado (desenvolvimento), o link aparece na própria tela.
 4. Defina uma nova senha com pelo menos 6 caracteres.
+
+O token vale 120 minutos e é de uso único. Se expirar, gere outro na mesma
+tela. A confirmação de envio é a mesma para e-mails cadastrados ou não, para
+não revelar quais contas existem.
 
 ## O que o assistente virtual faz
 
@@ -120,3 +145,20 @@ O assistente responde dúvidas com base nesta base de conhecimento e, quando
 autorizado, no contexto de um chamado do próprio usuário. Ele não substitui
 o atendimento técnico. Se a resposta não estiver disponível, abra um chamado
 para que a equipe possa analisar o caso.
+
+## Perguntas rápidas
+
+- "Prioridade alta": sistema parado, vários usuários afetados, risco de
+  segurança ou perda de dados, atividade crítica sem contorno.
+- "Prioridade média": impacto relevante em poucos usuários, defeito com
+  contorno ou dúvida que bloqueia tarefa.
+- "Prioridade baixa": informação, treinamento, melhoria ou ajuste visual sem
+  bloqueio.
+- "A palavra urgente": sozinha não altera a prioridade; é preciso descrever o
+  impacto real.
+- "Posso mudar a prioridade?": não. Ela é automática.
+- "Posso mudar o status?": o técnico pode, pelo select da fila ou dos detalhes.
+- "Prazo": o sistema não promete datas nem define SLA automático.
+- "Cadastro": na tela de login, clique em "Registrar-se".
+- "Esqueci a senha": use "Esqueceu a senha?" na tela de login.
+- "Contato": abra um chamado em "Novo chamado".

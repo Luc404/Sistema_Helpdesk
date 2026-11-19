@@ -26,6 +26,7 @@ class ChatResponse(BaseModel):
     resposta: str
     modelo: str
     fontes: list[str] = Field(default_factory=list)
+    sugestoes: list[str] = Field(default_factory=list)
 
 
 class IAStatusResponse(BaseModel):

@@ -5,21 +5,32 @@
 // As mensagens ficam apenas no estado do componente: não são persistidas.
 // O backend aplica autenticação, limites e autorização de contexto.
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { iaService } from '../services/iaService';
 
 const MENSAGEM_INICIAL = {
   papel: 'assistant',
   conteudo:
-    'Olá! Sou o assistente virtual do HelpDesk. Posso tirar dúvidas sobre chamados, status, prioridade, unidades e senha. Como posso ajudar?',
+    'Olá! Sou o assistente do HelpDesk. Posso explicar como abrir e acompanhar chamados, status, prioridade, unidades, setores, técnicos e recuperação de senha. Escolha uma sugestão ou escreva sua dúvida.',
+  sugestoes: [
+    'Como abro um chamado?',
+    'O que significa cada status?',
+    'Como a prioridade é definida?',
+    'Como redefinir minha senha?',
+  ],
+  horario: 'agora',
 };
 
-const SUGESTOES = [
-  'Como abro um chamado?',
-  'O que significa cada status?',
-  'Como a prioridade é definida?',
-  'Como redefinir minha senha?',
-];
+const SUGESTOES_RAPIDAS = MENSAGEM_INICIAL.sugestoes;
+
+const ROTULOS_MODELO = {
+  'base-conhecimento': 'base de conhecimento',
+  'contexto-do-chamado': 'contexto do chamado',
+  regras: 'regras',
+};
+
+const horarioAtual = () =>
+  new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
 
 export const ChatIA = ({
   aberto: abertoControlado,
@@ -44,6 +55,7 @@ export const ChatIA = ({
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
   const [modoBasico, setModoBasico] = useState(false);
+  const [ultimaPergunta, setUltimaPergunta] = useState('');
 
   const fimMensagensRef = useRef(null);
   const campoRef = useRef(null);
@@ -64,23 +76,48 @@ export const ChatIA = ({
     if (aberto) campoRef.current?.focus();
   }, [aberto]);
 
+  useEffect(() => {
+    const campo = campoRef.current;
+    if (!campo) return;
+    campo.style.height = 'auto';
+    campo.style.height = `${Math.min(campo.scrollHeight, 110)}px`;
+  }, [texto]);
+
+  const sugestoes = useMemo(() => {
+    if (mensagens.length === 1) return SUGESTOES_RAPIDAS;
+
+    for (let indice = mensagens.length - 1; indice >= 0; indice -= 1) {
+      const mensagem = mensagens[indice];
+      if (mensagem.papel === 'assistant' && mensagem.sugestoes?.length) {
+        return mensagem.sugestoes;
+      }
+    }
+
+    return SUGESTOES_RAPIDAS;
+  }, [mensagens]);
+
   const limparConversa = () => {
     setMensagens([MENSAGEM_INICIAL]);
     setTexto('');
     setErro('');
+    setUltimaPergunta('');
   };
 
-  const enviar = async (textoForcado) => {
+  const enviar = async (textoForcado, adicionarPergunta = true) => {
     const pergunta = (textoForcado ?? texto).trim();
 
     if (!pergunta || enviando) return;
 
     const historico = mensagens.map(({ papel, conteudo }) => ({ papel, conteudo }));
 
-    setMensagens((anteriores) => [
-      ...anteriores,
-      { papel: 'user', conteudo: pergunta },
-    ]);
+    if (adicionarPergunta) {
+      setMensagens((anteriores) => [
+        ...anteriores,
+        { papel: 'user', conteudo: pergunta, horario: horarioAtual() },
+      ]);
+      setUltimaPergunta(pergunta);
+    }
+
     setTexto('');
     setErro('');
     setEnviando(true);
@@ -99,6 +136,8 @@ export const ChatIA = ({
           conteudo: resposta.resposta,
           fontes: resposta.fontes,
           modelo: resposta.modelo,
+          sugestoes: resposta.sugestoes,
+          horario: horarioAtual(),
         },
       ]);
     } catch (falha) {
@@ -118,8 +157,6 @@ export const ChatIA = ({
     }
   };
 
-  const mostrarSugestoes = mensagens.length === 1 && !enviando;
-
   return (
     <div
       className="position-fixed bottom-0 end-0 m-3 d-flex flex-column align-items-end"
@@ -127,22 +164,35 @@ export const ChatIA = ({
     >
       {aberto && (
         <div
-          className="card shadow-lg mb-2 border-secondary"
-          style={{ width: '380px', maxWidth: 'calc(100vw - 2rem)' }}
+          className="card shadow-lg mb-2 border-0 overflow-hidden"
+          style={{ width: '390px', maxWidth: 'calc(100vw - 2rem)' }}
           role="dialog"
           aria-label="Assistente virtual"
         >
-          <div className="card-header bg-secondary text-white d-flex justify-content-between align-items-center gap-2 py-2">
-            <span className="fw-bold">
-              <i className="bi bi-robot me-2"></i>
-              Assistente IA
+          <div
+            className="d-flex justify-content-between align-items-center gap-2 py-2 px-3 text-white"
+            style={{ background: 'linear-gradient(120deg, #6c757d, #343a40)' }}
+          >
+            <span className="fw-bold d-flex align-items-center gap-2">
+              <span
+                className="d-flex align-items-center justify-content-center rounded-circle bg-white text-secondary"
+                style={{ width: '32px', height: '32px' }}
+              >
+                <i className="bi bi-robot"></i>
+              </span>
+              <span>
+                Assistente IA
+                <small className="d-block fw-normal" style={{ fontSize: '0.68rem', opacity: 0.85 }}>
+                  HelpDesk The Robbins
+                </small>
+              </span>
             </span>
 
             <div className="d-flex flex-wrap align-items-center justify-content-end gap-2">
               {ticketId !== null && (
-                <span className="badge text-bg-light d-inline-flex align-items-center gap-1">
+                <span className="badge text-bg-light d-inline-flex align-items-center gap-1" title="O assistente responderá usando apenas este chamado">
                   <i className="bi bi-ticket-perforated"></i>
-                  Chamado #{ticketId}
+                  #{ticketId}
                   {aoLimparTicket && (
                     <button
                       type="button"
@@ -155,7 +205,7 @@ export const ChatIA = ({
                 </span>
               )}
               {modoBasico && (
-                <span className="badge text-bg-light" title="IA generativa não configurada">
+                <span className="badge text-bg-light" title="Respostas curadas pela base de conhecimento local">
                   modo básico
                 </span>
               )}
@@ -178,76 +228,121 @@ export const ChatIA = ({
           </div>
 
           <div
-            className="card-body p-2 bg-light"
-            style={{ height: '55vh', maxHeight: '420px', overflowY: 'auto' }}
+            className="p-3"
+            style={{ height: '56vh', maxHeight: '440px', overflowY: 'auto', backgroundColor: '#f8f9fa' }}
+            aria-live="polite"
           >
             {mensagens.map((mensagem, indice) => (
               <div
                 key={`${mensagem.papel}-${indice}`}
-                className={`d-flex mb-2 ${
-                  mensagem.papel === 'user'
-                    ? 'justify-content-end'
-                    : 'justify-content-start'
+                className={`d-flex mb-3 gap-2 ${
+                  mensagem.papel === 'user' ? 'flex-row-reverse' : ''
                 }`}
               >
-                <div
-                  className={`p-2 rounded small ${
-                    mensagem.papel === 'user'
-                      ? 'bg-secondary text-white'
-                      : 'bg-white border'
+                <span
+                  className={`flex-shrink-0 d-flex align-items-center justify-content-center rounded-circle ${
+                    mensagem.papel === 'user' ? 'bg-secondary text-white' : 'bg-white border text-secondary'
                   }`}
-                  style={{
-                    maxWidth: '85%',
-                    whiteSpace: 'pre-wrap',
-                    wordBreak: 'break-word',
-                  }}
+                  style={{ width: '30px', height: '30px', fontSize: '0.85rem' }}
                 >
-                  {mensagem.conteudo}
-                  {mensagem.papel === 'assistant' &&
-                    mensagem.fontes?.length > 0 && (
-                      <div
-                        className="mt-1 text-muted"
-                        style={{ fontSize: '0.68rem' }}
-                      >
-                        <i className="bi bi-book me-1"></i>
-                        Fontes: {mensagem.fontes.join(', ')}
+                  <i className={`bi ${mensagem.papel === 'user' ? 'bi-person' : 'bi-robot'}`}></i>
+                </span>
+
+                <div style={{ maxWidth: '82%' }}>
+                  <div
+                    className={`p-2 px-3 small shadow-sm ${
+                      mensagem.papel === 'user'
+                        ? 'bg-secondary text-white'
+                        : 'bg-white border text-dark'
+                    }`}
+                    style={{
+                      borderRadius: mensagem.papel === 'user' ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+                      whiteSpace: 'pre-wrap',
+                      wordBreak: 'break-word',
+                      lineHeight: 1.5,
+                    }}
+                  >
+                    {mensagem.conteudo}
+                    {mensagem.papel === 'assistant' && mensagem.fontes?.length > 0 && (
+                      <div className="mt-2 pt-2 border-top d-flex flex-wrap gap-1" style={{ fontSize: '0.66rem' }}>
+                        <span className="text-muted me-1">
+                          <i className="bi bi-book me-1"></i>
+                          Fontes:
+                        </span>
+                        {mensagem.fontes.map((fonte) => (
+                          <span key={fonte} className="badge text-bg-light fw-normal">
+                            {fonte}
+                          </span>
+                        ))}
                       </div>
                     )}
+                  </div>
+                  <div
+                    className={`text-muted mt-1 d-flex align-items-center gap-2 ${mensagem.papel === 'user' ? 'justify-content-end' : ''}`}
+                    style={{ fontSize: '0.64rem' }}
+                  >
+                    <span>{mensagem.horario}</span>
+                    {mensagem.papel === 'assistant' && mensagem.modelo && (
+                      <>
+                        <span>·</span>
+                        <span title="Origem da resposta">
+                          {ROTULOS_MODELO[mensagem.modelo] || mensagem.modelo}
+                        </span>
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
 
             {enviando && (
-              <div className="text-muted small fst-italic mb-2">Digitando...</div>
+              <div className="d-flex gap-2 align-items-center text-muted small ms-4 mb-3">
+                <span className="spinner-border spinner-border-sm" aria-hidden="true"></span>
+                <span className="fst-italic">Pensando...</span>
+              </div>
             )}
 
             {erro && (
-              <div className="alert alert-danger py-1 px-2 small mb-2" role="alert">
-                {erro}
+              <div className="alert alert-danger py-2 px-3 small mb-2 d-flex justify-content-between align-items-center gap-2" role="alert">
+                <span>{erro}</span>
+                {ultimaPergunta && (
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-danger rounded-pill fw-bold"
+                    onClick={() => enviar(ultimaPergunta, false)}
+                    disabled={enviando}
+                  >
+                    Tentar novamente
+                  </button>
+                )}
               </div>
             )}
 
             <div ref={fimMensagensRef} />
           </div>
 
-          <div className="card-footer bg-white">
-            {mostrarSugestoes && (
-              <div className="d-flex flex-wrap gap-1 mb-2">
-                {SUGESTOES.map((sugestao) => (
-                  <button
-                    key={sugestao}
-                    type="button"
-                    className="btn btn-outline-secondary btn-sm rounded-pill"
-                    onClick={() => enviar(sugestao)}
-                  >
-                    {sugestao}
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="bg-white border-top p-2">
+            <div className="d-flex flex-wrap align-items-center gap-1 mb-2">
+              <span className="text-muted me-1" style={{ fontSize: '0.68rem' }}>
+                <i className="bi bi-lightbulb me-1"></i>
+                Sugestões
+              </span>
+              {sugestoes.map((sugestao) => (
+                <button
+                  key={sugestao}
+                  type="button"
+                  className="btn btn-outline-secondary btn-sm rounded-pill fw-normal"
+                  style={{ fontSize: '0.7rem', padding: '0.15rem 0.6rem' }}
+                  onClick={() => enviar(sugestao)}
+                  disabled={enviando}
+                >
+                  {sugestao}
+                </button>
+              ))}
+            </div>
 
             <form
-              className="d-flex gap-2"
+              className="d-flex gap-2 align-items-end"
               onSubmit={(evento) => {
                 evento.preventDefault();
                 enviar();
@@ -255,20 +350,21 @@ export const ChatIA = ({
             >
               <textarea
                 ref={campoRef}
-                className="form-control form-control-sm"
+                className="form-control form-control-sm rounded-3"
                 rows={1}
-                placeholder="Digite sua dúvida..."
+                placeholder="Escreva sua dúvida..."
                 value={texto}
                 onChange={(evento) => setTexto(evento.target.value)}
                 onKeyDown={aoTeclar}
                 maxLength={2000}
                 disabled={enviando}
                 aria-label="Mensagem para o assistente"
+                style={{ resize: 'none', overflowY: 'auto' }}
               />
-
               <button
                 type="submit"
-                className="btn btn-secondary btn-sm"
+                className="btn btn-secondary btn-sm rounded-circle flex-shrink-0 d-flex align-items-center justify-content-center"
+                style={{ width: '34px', height: '34px' }}
                 disabled={enviando || !texto.trim()}
                 aria-label="Enviar mensagem"
               >
@@ -276,8 +372,8 @@ export const ChatIA = ({
               </button>
             </form>
 
-            <div className="text-muted text-center mt-1" style={{ fontSize: '0.7rem' }}>
-              Respostas geradas por IA. Confirme informações importantes.
+            <div className="text-muted text-center mt-1" style={{ fontSize: '0.66rem' }}>
+              Enter envia · Shift+Enter quebra linha · Confirme informações importantes.
             </div>
           </div>
         </div>
@@ -285,13 +381,21 @@ export const ChatIA = ({
 
       <button
         type="button"
-        className="btn btn-secondary rounded-circle shadow"
-        style={{ width: '56px', height: '56px' }}
+        className="btn btn-secondary rounded-circle shadow-lg border border-2 border-white d-flex align-items-center justify-content-center"
+        style={{ width: '58px', height: '58px' }}
         onClick={() => alterarAberto((valor) => !valor)}
         aria-label={aberto ? 'Fechar assistente' : 'Abrir assistente'}
         aria-expanded={aberto}
       >
-        <i className={`bi ${aberto ? 'bi-x-lg' : 'bi-chat-dots'} fs-4`}></i>
+        <i className={`bi ${aberto ? 'bi-x-lg' : 'bi-chat-dots-fill'} fs-4`}></i>
+        {!aberto && (
+          <span
+            className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger"
+            style={{ fontSize: '0.6rem' }}
+          >
+           IA
+          </span>
+        )}
       </button>
     </div>
   );
