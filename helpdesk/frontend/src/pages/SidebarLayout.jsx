@@ -203,6 +203,17 @@ export const SidebarLayout = ({ children }) => {
               </li>
             </>
           )}
+
+          <li className="nav-item mb-2">
+            <Link
+              to="/conversas"
+              className={`nav-link text-white ${
+                location.pathname === '/conversas' ? 'active bg-dark' : ''
+              }`}
+            >
+              <i className="bi bi-chat-dots me-2 fs-5"></i> Conversas
+            </Link>
+          </li>
         </ul>
 
         {/* Imagem ilustrativa na sidebar */}

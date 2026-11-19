@@ -32,6 +32,7 @@ import { SetoresAdmin } from './pages/SetoresAdmin';
 import { UnidadesAdmin } from './pages/UnidadesAdmin';
 import { AdminHome } from './pages/AdminHome';
 import { Sobre } from './pages/Sobre';
+import { ChatFuncionarios } from './pages/ChatFuncionarios';
 
 import { rotaInicial } from './context/auth-context';
 
@@ -143,6 +144,8 @@ export default function App() {
           <Route path="/home" element={<RotaProtegida><Home /></RotaProtegida>} />
 
           <Route path="/sobre" element={<RotaProtegida><Sobre /></RotaProtegida>} />
+
+          <Route path="/conversas" element={<RotaProtegida><ChatFuncionarios /></RotaProtegida>} />
 
           <Route path="/meus-chamados" element={<RotaProtegida><MeusChamadosUsuario /></RotaProtegida>} />
 

@@ -11,12 +11,12 @@ import { iaService } from '../services/iaService';
 const MENSAGEM_INICIAL = {
   papel: 'assistant',
   conteudo:
-    'Olá! Sou o assistente do HelpDesk. Posso explicar como abrir e acompanhar chamados, status, prioridade, unidades, setores, técnicos e recuperação de senha. Escolha uma sugestão ou escreva sua dúvida.',
+    'Olá! Sou a Duda, assistente do HelpDesk. Posso conversar sobre chamados, status, prioridade, unidades, setores, técnicos, senha e também sobre o chat "Conversas". Pergunte o que você precisar.',
   sugestoes: [
     'Como abro um chamado?',
     'O que significa cada status?',
     'Como a prioridade é definida?',
-    'Como redefinir minha senha?',
+    'Onde converso com a equipe?',
   ],
   horario: 'agora',
 };
@@ -27,6 +27,7 @@ const ROTULOS_MODELO = {
   'base-conhecimento': 'base de conhecimento',
   'contexto-do-chamado': 'contexto do chamado',
   regras: 'regras',
+  'openai/gpt-oss-20b': 'Groq · IA ativa',
 };
 
 const horarioAtual = () =>
@@ -55,6 +56,7 @@ export const ChatIA = ({
   const [enviando, setEnviando] = useState(false);
   const [erro, setErro] = useState('');
   const [modoBasico, setModoBasico] = useState(false);
+  const [provedorIA, setProvedorIA] = useState('');
   const [ultimaPergunta, setUltimaPergunta] = useState('');
 
   const fimMensagensRef = useRef(null);
@@ -63,7 +65,10 @@ export const ChatIA = ({
   useEffect(() => {
     iaService
       .status()
-      .then((status) => setModoBasico(!status.ia_configurada))
+      .then((status) => {
+        setModoBasico(!status.ia_configurada);
+        setProvedorIA(status.ia_configurada ? status.provedor : '');
+      })
       .catch(() => setModoBasico(false));
   }, []);
 
@@ -207,6 +212,11 @@ export const ChatIA = ({
               {modoBasico && (
                 <span className="badge text-bg-light" title="Respostas curadas pela base de conhecimento local">
                   modo básico
+                </span>
+              )}
+              {!modoBasico && provedorIA && (
+                <span className="badge text-bg-light" title={`Modelo: ${provedorIA}`}>
+                  IA ativa
                 </span>
               )}
               <button

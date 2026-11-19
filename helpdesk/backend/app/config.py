@@ -70,19 +70,20 @@ class Settings(BaseSettings):
     #   Gemini:   https://generativelanguage.googleapis.com/v1beta/openai/
     AI_BASE_URL: str = "https://api.groq.com/openai/v1"
 
-    # Modelos separados: um menor/rápido para classificar prioridade e um
-    # mais capaz para conversar no chat.
-    AI_MODEL_PRIORIDADE: str = "llama-3.1-8b-instant"
-    AI_MODEL_CHAT: str = "llama-3.3-70b-versatile"
+    # Modelos do plano gratuito da Groq (OpenAI-compatible). O mesmo modelo
+    # serve para classificar e conversar; troque se o provedor mudar.
+    AI_MODEL_PRIORIDADE: str = "openai/gpt-oss-20b"
+    AI_MODEL_CHAT: str = "openai/gpt-oss-20b"
 
     # Tempo máximo de espera pela resposta do provedor. Mantenha abaixo do
     # timeout do axios na abertura do chamado para o fallback agir antes.
-    AI_TIMEOUT_SECONDS: float = 8.0
+    AI_TIMEOUT_SECONDS: float = 12.0
 
     # Limites de geração para controlar custo e latência.
     AI_MAX_TOKENS_PRIORIDADE: int = 200
-    AI_MAX_TOKENS_CHAT: int = 800
-    AI_TEMPERATURE: float = 0.1
+    AI_MAX_TOKENS_CHAT: int = 600
+    AI_TEMPERATURE: float = 0.1          # classificação: resposta estável
+    AI_TEMPERATURE_CHAT: float = 0.5     # conversa: tom mais natural
 
     # Limites do chat.
     AI_CHAT_MAX_HISTORICO: int = 10          # últimas N mensagens enviadas ao modelo

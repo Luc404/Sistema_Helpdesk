@@ -17,12 +17,15 @@ export interface RespostaChat {
     resposta: string;
     modelo: string;
     fontes: string[];
+    sugestoes: string[];
 }
 
 export interface StatusIA {
     ia_configurada: boolean;
     chat_disponivel: boolean;
     prioridade_automatica: boolean;
+    provedor: string;
+    modelo: string;
 }
 
 export const iaService = {

@@ -5,6 +5,7 @@
 # A prioridade dos chamados é definida na própria rota POST /tickets.
 
 from time import time
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
@@ -12,6 +13,8 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.dependencies import get_current_user
+from app.models.setor import Setor
+from app.models.unidade import Unidade
 from app.models.user import User
 from app.schemas.ai_schema import (
     ChatRequest,
@@ -27,6 +30,13 @@ _ACESSOS_POR_USUARIO: dict[int, list[float]] = {}
 
 def _valor_enum(valor):
     return valor.value if hasattr(valor, "value") else str(valor)
+
+
+def _nome_provedor() -> str:
+    host = urlparse(settings.AI_BASE_URL).netloc.lower()
+    if "groq" in host:
+        return "Groq (plano gratuito)"
+    return host or "OpenAI-compatible"
 
 
 def _verificar_limite(user_id: int) -> None:
@@ -84,6 +94,8 @@ async def status_ia(current_user: User = Depends(get_current_user)):
         ia_configurada=ai_service.ia_configurada(),
         chat_disponivel=True,
         prioridade_automatica=True,
+        provedor=_nome_provedor(),
+        modelo=settings.AI_MODEL_CHAT,
     )
 
 
@@ -117,6 +129,18 @@ async def chat(
         ticket = ticket_service.can_access(db, data.ticket_id, current_user)
         contexto = _montar_contexto_chamado(ticket)
 
+    unidade = db.get(Unidade, current_user.unidade_id)
+    setor = db.get(Setor, current_user.setor_id)
+
+    contexto_usuario = {
+        "nome": current_user.nome,
+        "role": _valor_enum(current_user.role),
+        "unidade": unidade.nome if unidade else None,
+        "setor": setor.nome if setor else None,
+        "area_atuacao": getattr(current_user, "area_atuacao", None),
+        "ticket_id": data.ticket_id,
+    }
+
     historico = [
         {"papel": mensagem.papel, "conteudo": mensagem.conteudo}
         for mensagem in data.historico
@@ -126,6 +150,7 @@ async def chat(
         mensagem=data.mensagem,
         historico=historico,
         contexto_chamado=contexto,
+        contexto_usuario=contexto_usuario,
     )
 
     return ChatResponse(

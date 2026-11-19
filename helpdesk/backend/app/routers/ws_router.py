@@ -23,7 +23,7 @@ from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from app.database import SessionLocal
 from app.models.user import RoleEnum, StatusEnum, User
 from app.security import decode_access_token
-from app.websocket_manager import manager
+from app.websocket_manager import chat_manager, manager
 
 router = APIRouter()
 
@@ -92,5 +92,45 @@ async def ws_tickets(websocket: WebSocket, token: str = Query(...)):
         manager.disconnect(websocket)
     except Exception:  # noqa: BLE001 - qualquer falha só encerra esta conexão
         manager.disconnect(websocket)
+    finally:
+        db.close()
+
+
+@router.websocket("/ws/chat")
+async def ws_chat(websocket: WebSocket, token: str = Query(...)):
+    db = SessionLocal()
+
+    try:
+        payload = decode_access_token(token)
+
+        if not payload or "sub" not in payload:
+            await websocket.close(code=1008)
+            return
+
+        try:
+            user_id = int(payload["sub"])
+        except (TypeError, ValueError):
+            await websocket.close(code=1008)
+            return
+
+        usuario = (
+            db.query(User)
+            .filter(User.id == user_id, User.status == StatusEnum.ATIVO)
+            .first()
+        )
+
+        if not usuario:
+            await websocket.close(code=1008)
+            return
+
+        await chat_manager.connect(websocket)
+
+        while True:
+            await websocket.receive_text()
+
+    except WebSocketDisconnect:
+        chat_manager.disconnect(websocket)
+    except Exception:  # noqa: BLE001 - qualquer falha só encerra esta conexão
+        chat_manager.disconnect(websocket)
     finally:
         db.close()

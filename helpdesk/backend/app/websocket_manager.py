@@ -99,3 +99,38 @@ class TicketConnectionManager:
 
 # Instância única compartilhada por ws_router (conexões) e ticket_router (broadcast).
 manager = TicketConnectionManager()
+
+
+class ChatConnectionManager:
+    def __init__(self):
+        self.connections: list[WebSocket] = []
+
+    async def connect(self, websocket: WebSocket) -> None:
+        await websocket.accept()
+        self.connections.append(websocket)
+
+    def disconnect(self, websocket: WebSocket) -> None:
+        if websocket in self.connections:
+            self.connections.remove(websocket)
+
+    async def broadcast_mensagem(self, mensagem: dict) -> None:
+        if not self.connections:
+            return
+
+        payload = json.dumps(
+            {"tipo": "mensagem", "mensagem": jsonable_encoder(mensagem)},
+            ensure_ascii=False,
+        )
+        conexoes_removidas = []
+
+        for conexao in self.connections:
+            try:
+                await conexao.send_text(payload)
+            except Exception:  # noqa: BLE001 - conexão caiu (página fechada)
+                conexoes_removidas.append(conexao)
+
+        for conexao in conexoes_removidas:
+            self.disconnect(conexao)
+
+
+chat_manager = ChatConnectionManager()

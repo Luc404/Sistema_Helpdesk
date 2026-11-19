@@ -33,3 +33,5 @@ class IAStatusResponse(BaseModel):
     ia_configurada: bool
     chat_disponivel: bool
     prioridade_automatica: bool
+    provedor: str
+    modelo: str

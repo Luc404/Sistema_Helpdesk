@@ -127,10 +127,21 @@ na fila de atendimento. O sistema não define prazo de resolução automaticamen
 e o assistente não pode prometer datas. Para urgência, descreva no chamado o
 impacto real e quem está afetado.
 
+## Conversas entre funcionários
+
+No menu lateral, clique em "Conversas" para usar o chat interno da equipe.
+Usuários, técnicos e administradores participam da mesma sala geral e podem
+trocar mensagens em tempo real sem sair do HelpDesk.
+
+O chat interno é para conversa e alinhamento rápido. Para registrar um problema
+que precisa de atendimento, continue abrindo um chamado em "Novo chamado".
+Não compartilhe senhas, tokens ou dados confidenciais nesse canal.
+
 ## Contato com o suporte
 
 O canal principal é a abertura de um chamado em "Novo chamado". Descreva o
-problema, o serviço, a unidade e o impacto para agilizar o atendimento.
+problema, o serviço, a unidade e o impacto para agilizar o atendimento. Para
+alinhar algo rapidamente com a equipe, use também "Conversas" no menu lateral.
 
 ## Segurança e privacidade
 
