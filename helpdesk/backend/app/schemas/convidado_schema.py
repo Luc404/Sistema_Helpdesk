@@ -14,11 +14,15 @@ from app.schemas.partial import PartialUpdate
 
 
 class ConvidadoCreate(BaseModel):
-    """Dados para criar um convite (e-mail, perfil e lotação do técnico)."""
+    """Dados para criar um convite (e-mail, perfil, unidade e setor).
+
+    Unidade e setor são obrigatórios para qualquer funcionário: é o ADMIN
+    quem define a lotação. A área de atuação só é exigida para TÉCNICO.
+    """
     email: EmailStr  # E-mail do funcionário convidado (login do futuro cadastro)
     role: RoleEnum   # Perfil aplicado quando ele fizer o cadastro
-    unidade_id: Optional[int] = None
-    setor_id: Optional[int] = None
+    unidade_id: int  # Unidade/filial definida pelo ADMIN no convite
+    setor_id: int    # Setor definido pelo ADMIN no convite
     area_atuacao: Optional[str] = Field(default=None, max_length=120)
 
     @field_validator("role")
@@ -42,22 +46,10 @@ class ConvidadoCreate(BaseModel):
         return valor or None
 
     @model_validator(mode="after")
-    def tecnico_precisa_de_lotacao(self):
-        """Técnico só é convidado com unidade, setor e área definidos."""
-        if self.role == RoleEnum.TECNICO:
-            faltantes = []
-
-            if self.unidade_id is None:
-                faltantes.append("unidade")
-            if self.setor_id is None:
-                faltantes.append("setor")
-            if not self.area_atuacao:
-                faltantes.append("área de atuação")
-
-            if faltantes:
-                raise ValueError(
-                    "Convite de técnico exige: " + ", ".join(faltantes)
-                )
+    def validar_lotacao(self):
+        """Todo convite tem unidade/setor; técnico também exige área."""
+        if self.role == RoleEnum.TECNICO and not self.area_atuacao:
+            raise ValueError("Convite de técnico exige a área de atuação")
 
         return self
 

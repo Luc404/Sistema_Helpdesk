@@ -8,15 +8,13 @@
 //   - Os campos "primeiroNome" e "ultimoNome" existem só aqui. A API
 //     espera um único campo "nome", então os dois são concatenados no
 //     momento do envio (veja o handleSubmit abaixo).
-//   - O cadastro público sempre cria o usuário com role USUARIO. A
-//     promoção para TÉCNICO é feita por outro usuário, em
-//     PUT /users/{id}, que exige perfil técnico.
+//   - O cadastro público sempre cria o usuário com role USUARIO, unidade e
+//     setor definidos pelo ADMIN no convite. A promoção para TÉCNICO também
+//     é feita pelo ADMIN, no momento do convite.
 
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authService } from '../services/authService';
-import { setorService } from '../services/setorService';
-import { useRequisicao } from '../hooks/useRequisicao';
 import { traduzirErroApi } from '../services/erroApi';
 import { ERRO_SENHA_CURTA, senhaAtendeTamanho } from '../constants/labels';
 import logo from '../assets/logo.png';
@@ -31,14 +29,8 @@ export default function Cadastro() {
     dataNascimento: '',
     email: '',
     senha: '',
-    confirmarSenha: '',
-    setor: ''
+    confirmarSenha: ''
   });
-
-  // Lista de setores para o <select>. O GET /setores/ é público, então a
-  // tela de cadastro consegue carregá-la antes do login.
-  const carregarSetores = useCallback(() => setorService.listar(), []);
-  const { dados: setores, carregando: carregandoSetores } = useRequisicao(carregarSetores);
 
   // Mensagens de erro e estado de envio.
   // Antes esta página usava alert(), que não integra com o layout.
@@ -82,10 +74,8 @@ export default function Cadastro() {
     try {
       // A API (UserCreate) espera um campo "nome" único, e não
       // "primeiroNome"/"ultimoNome" separados como no formulário.
-      // Também não existe "unidade_id" aqui: o usuário é criado sem
-      // unidade (o backend o lota automaticamente na "Matriz") e a role
-      // padrão é sempre USUARIO.
-      // O "setor" selecionado vira setor_id; sem seleção, fica null.
+      // Unidade, setor e papel não são escolhidos aqui: vêm do convite
+      // criado pelo ADMIN. Sem convite, o backend usa os padrões.
       // O metodo se chama "cadastro" (ver authService.ts:35).
       // Escrever "cadastrar" quebrava a tela com
       // "TypeError: authService.cadastrar is not a function".
@@ -94,7 +84,6 @@ export default function Cadastro() {
         email: formData.email,
         senha: formData.senha,
         data_nascimento: formData.dataNascimento || null,
-        setor_id: formData.setor ? Number(formData.setor) : null,
       });
 
       navigate('/');
@@ -200,28 +189,6 @@ export default function Cadastro() {
                   onChange={handleChange}
                   required
                 />
-              </div>
-
-              {/* Campo: Setor.
-                  O usuário escolhe o setor a que pertence. Sem seleção,
-                  o cadastro segue com setor vazio (o backend não exige). */}
-              <div className="mb-2">
-                <select
-                  name="setor"
-                  className="form-select rounded-pill text-center py-2 border-0"
-                  value={formData.setor}
-                  onChange={handleChange}
-                  disabled={carregandoSetores}
-                >
-                  <option value="">
-                    {carregandoSetores ? 'Carregando setores...' : 'Selecione seu setor'}
-                  </option>
-                  {setores?.map((setor) => (
-                    <option key={setor.id} value={setor.id}>
-                      {setor.nome}
-                    </option>
-                  ))}
-                </select>
               </div>
 
               {/* Campo: Senha */}

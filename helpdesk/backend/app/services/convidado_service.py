@@ -118,20 +118,19 @@ def update_convidado(db: Session, convidado_id: int, data: ConvidadoUpdate) -> C
     setor_final = updates.get("setor_id", convidado.setor_id)
     area_final = updates.get("area_atuacao", convidado.area_atuacao)
 
-    if role_final == RoleEnum.TECNICO:
-        faltantes = []
-        if unidade_final is None:
-            faltantes.append("unidade")
-        if setor_final is None:
-            faltantes.append("setor")
-        if not area_final:
-            faltantes.append("área de atuação")
+    faltantes = []
+    if unidade_final is None:
+        faltantes.append("unidade")
+    if setor_final is None:
+        faltantes.append("setor")
+    if role_final == RoleEnum.TECNICO and not area_final:
+        faltantes.append("área de atuação")
 
-        if faltantes:
-            raise HTTPException(
-                status_code=422,
-                detail="Convite de técnico exige: " + ", ".join(faltantes),
-            )
+    if faltantes:
+        raise HTTPException(
+            status_code=422,
+            detail="Convite exige: " + ", ".join(faltantes),
+        )
 
     class _Lotacao:
         def __init__(self, unidade_id, setor_id):

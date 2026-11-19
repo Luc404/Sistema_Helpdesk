@@ -48,21 +48,20 @@ async def register(user: UserCreate, db: Session = Depends(get_db)):
           "nome": "Lucas",
           "email": "lucas@teste.com",
           "senha": "123456",
-          "data_nascimento": "1995-01-01",   // opcional
-          "setor_id": 1                      // opcional
+          "data_nascimento": "1995-01-01"   // opcional
         }
+
+    Unidade e setor NÃO vêm deste formulário: o ADMIN os define no convite.
 
     O que acontece por dentro:
       1. Valida o body com o schema UserCreate (e-mail obrigatório/válido).
       2. CONFERE O CONVITE: se existir um convite do ADMIN para este e-mail
-         (tabela "convidados"), o usuário nasce com o papel do convite
-         (USUARIO ou TECNICO) em vez do padrão USUARIO. Sem convite ou com
-         convite consumido, vale o padrão.
+         (tabela "convidados"), o usuário nasce com papel, unidade, setor e
+         (quando técnico) área de atuação do convite. Sem convite ou com
+         convite consumido, valem os padrões (USUARIO e unidade "Matriz").
       3. user_service.create_user verifica se o e-mail já existe.
       4. A senha é hasheada antes de ser salva.
-      5. Sem unidade informada, o usuário é lotado automaticamente na
-         unidade "Matriz" (user_service._resolver_unidade_id).
-      6. Só depois do sucesso o convite é consumido (apagado): se o cadastro
+      5. Só depois do sucesso o convite é consumido (apagado): se o cadastro
          falhar (ex.: 409 de e-mail duplicado), o convite não se perde.
 
     Respostas:
@@ -76,8 +75,8 @@ async def register(user: UserCreate, db: Session = Depends(get_db)):
     convite = convidado_service.obter_convite_do_cadastro(db, user.email)
     role = convite.role if convite else None
 
-    # Unidade, setor e área vêm do convite do ADMIN (quando há convite) e
-    # sobrescrevem o que o formulário público enviou.
+    # Unidade, setor e área vêm do convite do ADMIN; o cadastro público não
+    # envia esses campos, então não há conflito com a escolha do usuário.
     dados_cadastro = user.model_copy(
         update=convidado_service.criar_dados_cadastro(convite)
     )

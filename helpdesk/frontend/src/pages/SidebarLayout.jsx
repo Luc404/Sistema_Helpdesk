@@ -195,7 +195,7 @@ export const SidebarLayout = ({ children }) => {
 
               {/* Link: Setores.
                   Leva para a rota própria "/setores", onde o admin cria,
-                  edita e remove os setores que aparecem no cadastro. */}
+                  edita e remove os setores usados nos convites. */}
               <li className="nav-item mb-2">
                 <Link to="/setores" className={`nav-link text-white ${location.pathname === '/setores' ? 'active bg-dark' : ''}`}>
                   <i className="bi bi-diagram-3 me-2 fs-5"></i> Setores

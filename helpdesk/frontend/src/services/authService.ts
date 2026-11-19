@@ -83,12 +83,10 @@ export const authService = {
     },
 
     // Cadastro público de uma nova conta.
-    // O usuário nasce sempre com role USUARIO: a promoção para TÉCNICO
-    // é feita depois por um técnico em PUT /users/{id}.
-    // Se nenhum "setor_id" vier, ele fica como null; a unidade, quando
-    // ausente, é preenchida com a "Matriz" pelo backend (user_service).
+    // Papel, unidade, setor e área não são escolhidos aqui: vêm do convite
+    // criado pelo ADMIN. Sem convite, vale o padrão USUARIO na "Matriz".
     // Erro esperado: 409 quando o e-mail já está cadastrado.
-    async cadastro(dados: { nome: string; email: string; senha: string; data_nascimento?: string | null; setor_id?: number | null; }) {
+    async cadastro(dados: { nome: string; email: string; senha: string; data_nascimento?: string | null; }) {
         const response = await api.post('/auth/register', dados);
         return response.data;
     },
