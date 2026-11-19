@@ -25,6 +25,8 @@ import { useNavigate } from 'react-router-dom';
 
 import { authService } from '../services/authService';
 import { traduzirErroApi } from '../services/erroApi';
+import logo from '../assets/logo.png';
+import illustration from '../assets/modeloFS.png';
 
 // Página de recuperação de senha - solicita o token de redefinição
 export default function EsqueceuSenha() {
@@ -41,6 +43,7 @@ export default function EsqueceuSenha() {
   //   - "link" só existe em desenvolvimento (ver nota no topo do arquivo).
   const [confirmacao, setConfirmacao] = useState('');
   const [linkGerado, setLinkGerado] = useState('');
+  const [tokenGerado, setTokenGerado] = useState('');
 
   // Hook de navegação: leva o usuário para a 2ª etapa do fluxo.
   const navigate = useNavigate();
@@ -56,6 +59,7 @@ export default function EsqueceuSenha() {
     setErro('');
     setConfirmacao('');
     setLinkGerado('');
+    setTokenGerado('');
 
     setEnviando(true);
 
@@ -71,6 +75,7 @@ export default function EsqueceuSenha() {
       // bloco nunca aparece, porque o link chega por e-mail.
       if (resposta.link) {
         setLinkGerado(resposta.link);
+        setTokenGerado(resposta.token || '');
       }
     } catch (falha) {
       // Erros de rede / servidor fora do ar. A rota em si quase nunca
@@ -85,90 +90,120 @@ export default function EsqueceuSenha() {
   };
 
   return (
-    <div style={styles.container}>
-      {/* Card de recuperação de senha */}
-      <form onSubmit={handleSubmit} style={styles.card}>
-        <h2>Recuperar Senha</h2>
-        <p style={styles.desc}>
-          Digite seu e-mail para receber as instruções de redefinição.
-        </p>
-
-        {/* Mensagem de erro (falha de comunicação com o servidor) */}
-        {erro && (
-          <div style={styles.avisoErro} role="alert">
-            {erro}
+    <div className="d-flex min-vh-100 w-100 bg-light">
+      <div className="card border-0 overflow-hidden w-100 min-vh-100" style={{ borderRadius: 0 }}>
+        <div className="row g-0 min-vh-100 w-100">
+          <div className="col-md-5 d-none d-md-flex flex-column justify-content-between p-4 pt-5 pb-5" style={styles.painel}>
+            <div className="text-center">
+              <img src={logo} alt="The Robbins Logo" className="img-fluid" style={{ maxWidth: '200px' }} />
+            </div>
+            <div className="text-center flex-grow-1 d-flex flex-column align-items-center justify-content-center gap-3">
+              <div style={styles.iconeGrande}>
+                <i className="bi bi-shield-lock"></i>
+              </div>
+              <img src={illustration} alt="HelpDesk Illustration" className="img-fluid" style={{ maxHeight: '260px' }} />
+              <p className="text-white-50 fw-semibold mb-0" style={{ maxWidth: '320px' }}>
+                Sua conta protegida em cada etapa da recuperação.
+              </p>
+            </div>
+            <p className="text-white-50 text-center small mb-0">HelpDesk The Robbins</p>
           </div>
-        )}
 
-        {/* Confirmação neutra do pedido. Aparece tanto para e-mails
-            cadastrados quanto para os que não existem, porque é a mesma
-            mensagem nos dois casos. */}
-        {confirmacao && (
-          <div style={styles.avisoSucesso} role="alert">
-            {confirmacao}
+          <div className="col-md-7 d-flex flex-column justify-content-center align-items-center p-3 p-md-5" style={styles.areaFormulario}>
+            <form onSubmit={handleSubmit} style={styles.card}>
+              <div className="text-center mb-3">
+                <div style={styles.iconePequeno}>
+                  <i className="bi bi-envelope-paper-heart"></i>
+                </div>
+                <h2 className="text-secondary fw-bold mb-2">Recuperar senha</h2>
+                <p className="text-secondary-emphasis mb-0" style={styles.desc}>
+                  Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos as instruções para criar uma nova senha.
+                </p>
+              </div>
+
+              {erro && (
+                <div className="alert alert-danger py-2 small mb-3" role="alert">
+                  <i className="bi bi-exclamation-triangle me-2"></i>
+                  {erro}
+                </div>
+              )}
+
+              {confirmacao && (
+                <div className="alert alert-success py-2 small mb-3" role="alert">
+                  <i className="bi bi-check-circle me-2"></i>
+                  {confirmacao}
+                </div>
+              )}
+
+              <div className="mb-3">
+                <label htmlFor="email" className="form-label small fw-bold text-secondary">
+                  E-mail cadastrado
+                </label>
+                <div className="input-group">
+                  <span className="input-group-text rounded-pill-start border-0 bg-secondary text-white px-3">
+                    <i className="bi bi-envelope"></i>
+                  </span>
+                  <input
+                    id="email"
+                    type="email"
+                    name="email"
+                    className="form-control rounded-pill-end border-0 bg-white shadow-sm py-2"
+                    placeholder="seu.email@empresa.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    required
+                    autoFocus
+                  />
+                </div>
+              </div>
+
+              <button type="submit" disabled={enviando} className="btn btn-secondary btn-lg rounded-pill w-100 fw-bold text-uppercase shadow-sm" style={styles.botao}>
+                {enviando ? (
+                  <>
+                    <span className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>
+                    Enviando...
+                  </>
+                ) : (
+                  <>
+                    <i className="bi bi-send me-2"></i>
+                    Enviar link
+                  </>
+                )}
+              </button>
+
+              {linkGerado && (
+                <div className="alert alert-info border-0 mt-3 mb-0 small" style={styles.blocoLink}>
+                  <div className="fw-bold mb-2">
+                    <i className="bi bi-code-slash me-2"></i>
+                    Link de redefinição (desenvolvimento)
+                  </div>
+                  <code className="d-block p-2 rounded bg-white border mb-2" style={styles.token}>
+                    {linkGerado}
+                  </code>
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-sm rounded-pill w-100 fw-bold"
+                    onClick={() => navigate(`/redefinir-senha?token=${encodeURIComponent(tokenGerado)}`)}
+                  >
+                    Ir para a nova senha
+                  </button>
+                </div>
+              )}
+
+              <div className="text-center mt-4 pt-3 border-top">
+                <button
+                  type="button"
+                  className="btn btn-link text-secondary text-decoration-none fw-semibold small"
+                  onClick={() => navigate('/')}
+                >
+                  <i className="bi bi-arrow-left me-2"></i>
+                  Voltar para o login
+                </button>
+              </div>
+            </form>
           </div>
-        )}
-
-        {/* Campo de e-mail */}
-        <div style={styles.inputGroup}>
-          <label htmlFor="email">E-mail</label>
-          <input
-            id="email"
-            type="email"
-            name="email"
-            className="form-control rounded-pill text-center py-2 border-0"
-            placeholder="E-mail"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-            style={styles.input}
-          />
         </div>
-
-        {/* Botão de envio. Fica desabilitado durante a requisição para
-            evitar o envio duplicado por cliques repetidos. */}
-        <button type="submit" disabled={enviando} style={styles.button}>
-          {enviando ? 'Enviando...' : 'Enviar Link'}
-        </button>
-
-        {/* Exibição do link — SOMENTE em desenvolvimento.
-            O endpoint POST /auth/forgot-password devolve
-            { mensagem, token, link }. Como não existe servidor de e-mail
-            no projeto, o link precisa aparecer na tela para o usuário
-            conseguir concluir o fluxo. Em produção este bloco inteiro
-            sai daqui e o link passa a chegar por e-mail. */}
-        {linkGerado && (
-          <div style={styles.blocoLink}>
-            <p style={styles.desc}>
-              Link de redefinição (exibido apenas em desenvolvimento):
-            </p>
-
-            <code style={styles.token}>{linkGerado}</code>
-
-            {/* Leva para a 2ª etapa. O token viaja no "state" do
-                react-router para o campo já vir preenchido, economizando
-                o usuário de copiar e colar. */}
-            <button
-              type="button"
-              style={styles.botaoSecundario}
-              onClick={() => navigate('/redefinir-senha')}
-            >
-              Ir para a nova senha
-            </button>
-          </div>
-        )}
-
-        {/* Link de retorno para a tela de login */}
-        <div style={styles.links}>
-          <button
-            type="button"
-            className="btn btn-light rounded-pill px-5 py-2 fw-bold text-secondary text-uppercase"
-            onClick={() => navigate('/')}
-          >
-            Voltar
-          </button>
-        </div>
-      </form>
+      </div>
     </div>
   );
 }
@@ -177,21 +212,52 @@ export default function EsqueceuSenha() {
 // O mesmo conjunto é repetido em RedefinirSenha.jsx: as duas telas são
 // públicos (sem a SidebarLayout) e seguem o mesmo formato de card central.
 const styles = {
-  // RESPONSIVIDADE: 100dvh acompanha a barra do navegador no celular e
-  // o padding evita que o card encoste nas bordas.
-  container: { display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '100dvh', backgroundColor: '#f4f4f9', padding: '1rem', boxSizing: 'border-box' },
-  // maxWidth: '100%' + boxSizing impedem que os 320px estourem telas
-  // muito estreitas (ex.: 320px de largura). padding menor no mobile
-  // seria ideal, mas 1.5rem já cabe.
-  card: { backgroundColor: '#fff', padding: '1.5rem', borderRadius: '8px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)', width: '320px', maxWidth: '100%', boxSizing: 'border-box' },
-  desc: { fontSize: '0.9rem', color: '#666', marginBottom: '1rem' },
-  inputGroup: { display: 'flex', flexDirection: 'column', marginBottom: '1rem', textAlign: 'left' },
-  input: { padding: '0.5rem', marginTop: '0.25rem', borderRadius: '4px', border: '1px solid #ccc' },
-  button: { width: '100%', padding: '0.75rem', backgroundColor: '#dc3545', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer', marginTop: '0.5rem' },
-  avisoErro: { backgroundColor: '#f8d7da', color: '#842029', padding: '0.6rem', borderRadius: '4px', fontSize: '0.85rem', marginBottom: '1rem', textAlign: 'left' },
-  avisoSucesso: { backgroundColor: '#d1e7dd', color: '#0f5132', padding: '0.6rem', borderRadius: '4px', fontSize: '0.85rem', marginBottom: '1rem', textAlign: 'left' },
-  blocoLink: { backgroundColor: '#d1e7dd', color: '#0f5132', padding: '0.8rem', borderRadius: '4px', fontSize: '0.85rem', marginTop: '1rem', textAlign: 'left' },
-  token: { display: 'block', backgroundColor: '#fff', padding: '0.4rem', borderRadius: '4px', wordBreak: 'break-all', fontSize: '0.75rem' },
-  botaoSecundario: { width: '100%', marginTop: '0.75rem', padding: '0.6rem', backgroundColor: '#198754', color: '#fff', border: 'none', borderRadius: '4px', cursor: 'pointer' },
-  links: { textAlign: 'center', marginTop: '1rem', fontSize: '0.85rem' }
+  painel: {
+    background: 'linear-gradient(160deg, #6c757d 0%, #495057 55%, #343a40 100%)',
+  },
+  areaFormulario: {
+    background: 'linear-gradient(180deg, #ffffff 0%, #f4f4f9 100%)',
+  },
+  card: {
+    backgroundColor: '#fff',
+    padding: '2rem',
+    borderRadius: '18px',
+    boxShadow: '0 18px 45px rgba(0,0,0,0.10)',
+    width: '440px',
+    maxWidth: '100%',
+    boxSizing: 'border-box',
+    border: '1px solid #ececf1',
+  },
+  desc: { fontSize: '0.9rem', lineHeight: 1.55 },
+  iconeGrande: {
+    width: '110px',
+    height: '110px',
+    borderRadius: '50%',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    color: '#fff',
+    fontSize: '3rem',
+  },
+  iconePequeno: {
+    width: '64px',
+    height: '64px',
+    margin: '0 auto 1rem',
+    borderRadius: '50%',
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#e9ecef',
+    color: '#6c757d',
+    fontSize: '1.8rem',
+  },
+  botao: { letterSpacing: '0.06em' },
+  blocoLink: { borderRadius: '12px' },
+  token: {
+    color: '#495057',
+    wordBreak: 'break-all',
+    fontSize: '0.72rem',
+    lineHeight: 1.5,
+  },
 };
