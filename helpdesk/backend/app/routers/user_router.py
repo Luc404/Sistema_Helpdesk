@@ -72,8 +72,14 @@ async def create(user: UserCreate, db: Session = Depends(get_db)):
 
     Obs.: o cadastro público continua disponível em POST /auth/register.
     """
-    role = convidado_service.obter_role_do_convite(db, user.email)
-    novo_usuario = user_service.create_user(db, user, role=role)
+    convite = convidado_service.obter_convite_do_cadastro(db, user.email)
+    role = convite.role if convite else None
+
+    dados_cadastro = user.model_copy(
+        update=convidado_service.criar_dados_cadastro(convite)
+    )
+
+    novo_usuario = user_service.create_user(db, dados_cadastro, role=role)
     convidado_service.consumir_convite(db, user.email)
     return novo_usuario
 

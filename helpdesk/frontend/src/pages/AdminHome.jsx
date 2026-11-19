@@ -22,6 +22,9 @@ import { SidebarLayout } from './SidebarLayout';
 import { useRequisicao } from '../hooks/useRequisicao';
 import { useChamadosTempoReal } from '../hooks/useChamadosTempoReal';
 import { convidadoService } from '../services/convidadoService';
+import { unidadeService } from '../services/unidadeService';
+import { setorService } from '../services/setorService';
+import { servicoService } from '../services/servicoService';
 import { traduzirErroApi } from '../services/erroApi';
 import { DetalhesChamado } from '../components/DetalhesChamado';
 import {
@@ -73,9 +76,22 @@ export const AdminHome = () => {
   const { dados: convites, carregando, erro: erroLista, recarregar } =
     useRequisicao(carregarConvites);
 
+  const carregarUnidades = useCallback(() => unidadeService.listar(), []);
+  const carregarSetores = useCallback(() => setorService.listar(), []);
+  const carregarServicos = useCallback(() => servicoService.listar(), []);
+  const { dados: unidades } = useRequisicao(carregarUnidades);
+  const { dados: setores } = useRequisicao(carregarSetores);
+  const { dados: servicos } = useRequisicao(carregarServicos);
+
+  const nomeUnidade = (id) => unidades?.find((item) => item.id === id)?.nome || '—';
+  const nomeSetor = (id) => setores?.find((item) => item.id === id)?.nome || '—';
+
   // Estado do formulário de convite.
   const [email, setEmail] = useState('');
   const [papel, setPapel] = useState('USUARIO');
+  const [unidade, setUnidade] = useState('');
+  const [setor, setSetor] = useState('');
+  const [area, setArea] = useState('');
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
   const [enviando, setEnviando] = useState(false);
@@ -96,19 +112,43 @@ export const AdminHome = () => {
       return;
     }
 
+    if (papel === 'TECNICO') {
+      if (!unidade || !setor || !area.trim()) {
+        setErro('Para técnico, informe unidade, setor e área de atuação.');
+        return;
+      }
+    }
+
     setEnviando(true);
 
     try {
       await convidadoService.criar({
         email: email.trim().toLowerCase(),
         role: papel,
+        ...(papel === 'TECNICO'
+          ? {
+              unidade_id: Number(unidade),
+              setor_id: Number(setor),
+              area_atuacao: area.trim(),
+            }
+          : {}),
       });
 
+      const destino = email.trim().toLowerCase();
+      const lotacao =
+        papel === 'TECNICO'
+          ? ` Lotação: ${nomeUnidade(Number(unidade))} · ${nomeSetor(Number(setor))} · ${area.trim()}.`
+          : '';
+
       setSucesso(
-        `Convite enviado para ${email.trim().toLowerCase()}. ` +
-          'O funcionário precisa se cadastrar com este e-mail para ativar o acesso.'
+        `Convite enviado para ${destino}. ` +
+          'O funcionário precisa se cadastrar com este e-mail para ativar o acesso.' +
+          lotacao
       );
       setEmail('');
+      setUnidade('');
+      setSetor('');
+      setArea('');
 
       await recarregar();
     } catch (falha) {
@@ -273,7 +313,7 @@ export const AdminHome = () => {
               Convidar funcionário
             </h5>
             <small className="text-muted">
-              Defina o e-mail e o perfil; ao se cadastrar, o funcionário já entra com esse perfil.
+              Defina e-mail e perfil. Para técnico, informe também unidade, setor e área de atuação.
             </small>
           </div>
         </div>
@@ -315,7 +355,10 @@ export const AdminHome = () => {
                 id="convidadoPapel"
                 className="form-select form-select-sm"
                 value={papel}
-                onChange={(e) => setPapel(e.target.value)}
+                onChange={(e) => {
+                  setPapel(e.target.value);
+                  setErro('');
+                }}
               >
                 <option value="USUARIO">Usuário</option>
                 <option value="TECNICO">Técnico</option>
@@ -332,6 +375,70 @@ export const AdminHome = () => {
               </button>
             </div>
           </div>
+
+          {papel === 'TECNICO' && (
+            <div className="row g-2 align-items-end mt-1 border-top pt-3">
+              <div className="col-md-4">
+                <label className="form-label small fw-bold" htmlFor="convidadoUnidade">
+                  Unidade do técnico
+                </label>
+                <select
+                  id="convidadoUnidade"
+                  className="form-select form-select-sm"
+                  value={unidade}
+                  onChange={(e) => setUnidade(e.target.value)}
+                  required
+                >
+                  <option value="">Selecione a unidade</option>
+                  {unidades?.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="col-md-4">
+                <label className="form-label small fw-bold" htmlFor="convidadoSetor">
+                  Setor do técnico
+                </label>
+                <select
+                  id="convidadoSetor"
+                  className="form-select form-select-sm"
+                  value={setor}
+                  onChange={(e) => setSetor(e.target.value)}
+                  required
+                >
+                  <option value="">Selecione o setor</option>
+                  {setores?.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="col-md-4">
+                <label className="form-label small fw-bold" htmlFor="convidadoArea">
+                  Área de atuação
+                </label>
+                <select
+                  id="convidadoArea"
+                  className="form-select form-select-sm"
+                  value={area}
+                  onChange={(e) => setArea(e.target.value)}
+                  required
+                >
+                  <option value="">Selecione a área</option>
+                  {servicos?.map((item) => (
+                    <option key={item.id} value={item.nome}>
+                      {item.nome}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
         </form>
 
         {carregando && <p className="text-muted small mb-0">Carregando convites...</p>}
@@ -355,6 +462,7 @@ export const AdminHome = () => {
                 <tr>
                   <th>E-mail</th>
                   <th>Perfil</th>
+                  <th>Unidade / setor / área</th>
                   <th>Data</th>
                   <th style={{ width: '80px' }}></th>
                 </tr>
@@ -364,6 +472,16 @@ export const AdminHome = () => {
                   <tr key={convite.id}>
                     <td>{convite.email}</td>
                     <td>{convite.role === 'TECNICO' ? 'Técnico' : 'Usuário'}</td>
+                    <td>
+                      {convite.role === 'TECNICO' ? (
+                        <small>
+                          {nomeUnidade(convite.unidade_id)} / {nomeSetor(convite.setor_id)} /{' '}
+                          {convite.area_atuacao || '—'}
+                        </small>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
                     <td>{formatarData(convite.data_criacao)}</td>
                     <td className="text-center">
                       <button

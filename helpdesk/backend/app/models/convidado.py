@@ -17,7 +17,7 @@
 
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Enum as SQLEnum, Integer, String
+from sqlalchemy import Column, DateTime, Enum as SQLEnum, ForeignKey, Integer, String
 
 from app.database import Base
 from app.models.user import RoleEnum
@@ -34,5 +34,9 @@ class Convidado(Base):
     # Perfil que o funcionário terá ao se cadastrar com este e-mail.
     # O name="convidado_role" dá um nome único ao tipo enum no PostgreSQL.
     role = Column(SQLEnum(RoleEnum, name="convidado_role"), nullable=False)
+    # Lotação e área de atuação aplicadas quando o convite é de TÉCNICO.
+    unidade_id = Column(Integer, ForeignKey("unidades.id"), nullable=True)
+    setor_id = Column(Integer, ForeignKey("setores.id"), nullable=True)
+    area_atuacao = Column(String(120), nullable=True)
     # Data/hora em que o convite foi criado (UTC por padrão).
     data_criacao = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))

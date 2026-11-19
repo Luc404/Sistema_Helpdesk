@@ -13,6 +13,7 @@ import { useCallback } from 'react';
 import { SidebarLayout } from './SidebarLayout';
 import { useRequisicao } from '../hooks/useRequisicao';
 import { unidadeService } from '../services/unidadeService';
+import { setorService } from '../services/setorService';
 import { useAuth, ROLE_LABEL } from '../context/auth-context';
 
 // Página informativa do sistema.
@@ -23,13 +24,19 @@ export const Sobre = () => {
   // A sessão traz apenas "unidade_id". Para mostrar o NOME da unidade (e
   // não o número), buscamos a lista pública de unidades e resolvemos o id.
   const carregarUnidades = useCallback(() => unidadeService.listar(), []);
+  const carregarSetores = useCallback(() => setorService.listar(), []);
   const { dados: unidades } = useRequisicao(carregarUnidades);
+  const { dados: setores } = useRequisicao(carregarSetores);
 
   // Nome da unidade do usuário: "não informada" quando o id é nulo e
   // "carregando..." enquanto a lista de unidades ainda não chegou.
   const nomeUnidade = !usuario?.unidade_id
     ? 'não informada'
     : unidades?.find((u) => u.id === usuario.unidade_id)?.nome ?? 'carregando...';
+
+  const nomeSetor = !usuario?.setor_id
+    ? 'não informado'
+    : setores?.find((s) => s.id === usuario.setor_id)?.nome ?? 'carregando...';
 
   return (
     <SidebarLayout>
@@ -64,6 +71,14 @@ export const Sobre = () => {
               <li>
                 <strong>Unidade:</strong> {nomeUnidade}
               </li>
+              <li>
+                <strong>Setor:</strong> {nomeSetor}
+              </li>
+              {isTecnico && (
+                <li>
+                  <strong>Área de atuação:</strong> {usuario?.area_atuacao || 'não informada'}
+                </li>
+              )}
             </ul>
 
             <hr className="border-light" />

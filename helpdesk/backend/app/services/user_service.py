@@ -39,16 +39,18 @@ def _resolver_unidade_id(db: Session, unidade_id: int | None) -> int | None:
 def _resolver_setor_id(db: Session, role, setor_id: int | None) -> int | None:
     """Decide o setor do usuário conforme o papel.
 
-    Regra de negócio: todo TÉCNICO pertence ao "Suporte de TI" — esse é o
-    setor que atende os chamados. Para os demais papéis, usa o setor
-    informado no cadastro (ou None).
+    O setor definido pelo ADMIN no convite tem prioridade. Ele só cai no
+    padrão "Suporte de TI" quando um técnico é criado sem setor informado.
     """
+    if setor_id is not None:
+        return setor_id
+
     if role == RoleEnum.TECNICO:
         suporte = db.query(Setor).filter(Setor.nome == SETOR_TECNICO_PADRAO).first()
         if suporte:
             return suporte.id
 
-    return setor_id
+    return None
 
 
 def create_user(db: Session, user_data: UserCreate, role=None) -> User:
@@ -69,8 +71,10 @@ def create_user(db: Session, user_data: UserCreate, role=None) -> User:
         data_nascimento=user_data.data_nascimento,
         # Sem unidade escolhida, cai na "Matriz" (ver _resolver_unidade_id).
         unidade_id=_resolver_unidade_id(db, user_data.unidade_id),
-        # Setor: usuário usa o informado; TÉCNICO vai para "Suporte de TI".
+        # Setor: o do convite vale; sem ele, TÉCNICO vai para "Suporte de TI".
         setor_id=_resolver_setor_id(db, role, user_data.setor_id),
+        # Área de atuação definida pelo ADMIN quando o cadastro vem de convite.
+        area_atuacao=user_data.area_atuacao,
         # "role" só é informado quando um técnico cria outro técnico.
         # Sem esse argumento, vale o default USUARIO definido no model.
         role=role,

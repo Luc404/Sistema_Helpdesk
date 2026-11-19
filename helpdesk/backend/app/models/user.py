@@ -56,6 +56,9 @@ class User(Base):
     unidade_id = Column(Integer, ForeignKey("unidades.id"), nullable=True)
     # Chave estrangeira: setor/departamento do usuário (opcional).
     setor_id = Column(Integer, ForeignKey("setores.id"), nullable=True)
+    # Área de atuação do técnico: serviço no qual ele realiza atendimentos.
+    # Definida pelo ADMIN no convite (string curta para não exigir nova tabela).
+    area_atuacao = Column(String(120), nullable=True)
 
     # Relacionamentos (apenas para consultas no ORM):
     # Depende de parâmetros extras (foreign_keys) pois Tickets tem duas FKs para users.

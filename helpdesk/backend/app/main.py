@@ -81,6 +81,43 @@ def garantir_coluna_setor(db_engine) -> None:
         )
 
 
+def garantir_colunas_lotacao_tecnico(db_engine) -> None:
+    """Adiciona unidade, setor e área de atuação aos convites e usuários.
+
+    O `create_all` não altera tabelas existentes. Esta migração leve é
+    idempotente e cobre bancos criados antes da lotação do técnico pelo ADMIN.
+    """
+    inspetor = inspect(db_engine)
+    tabelas_existentes = set(inspetor.get_table_names())
+
+    definicoes = {
+        "users": {
+            "area_atuacao": "VARCHAR(120)",
+        },
+        "convidados": {
+            "unidade_id": "INTEGER REFERENCES unidades(id)",
+            "setor_id": "INTEGER REFERENCES setores(id)",
+            "area_atuacao": "VARCHAR(120)",
+        },
+    }
+
+    with db_engine.begin() as conexao:
+        for tabela, colunas_necessarias in definicoes.items():
+            if tabela not in tabelas_existentes:
+                continue
+
+            colunas_atuais = {
+                coluna["name"] for coluna in inspetor.get_columns(tabela)
+            }
+
+            for nome, tipo in colunas_necessarias.items():
+                if nome in colunas_atuais:
+                    continue
+                conexao.execute(
+                    text(f"ALTER TABLE {tabela} ADD COLUMN {nome} {tipo}")
+                )
+
+
 def garantir_colunas_prioridade_ia(db_engine) -> None:
     """Adiciona as colunas de auditoria da prioridade à tabela tickets.
 
@@ -162,7 +199,10 @@ Base.metadata.create_all(bind=engine)
 # 1.1. Migração leve da coluna users.setor_id (ver função acima).
 garantir_coluna_setor(engine)
 
-# 1.1.1. Migração leve das colunas de auditoria da prioridade da IA.
+# 1.1.1. Migração leve da lotação/área de atuação do técnico.
+garantir_colunas_lotacao_tecnico(engine)
+
+# 1.1.2. Migração leve das colunas de auditoria da prioridade da IA.
 garantir_colunas_prioridade_ia(engine)
 
 # 1.2. Garante o valor 'ADMIN' no enum user_role ANTES do seed criar a

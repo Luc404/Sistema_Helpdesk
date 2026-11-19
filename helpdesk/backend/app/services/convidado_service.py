@@ -8,6 +8,8 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.models.convidado import Convidado
+from app.models.setor import Setor
+from app.models.unidade import Unidade
 from app.models.user import User, RoleEnum
 from app.schemas.convidado_schema import ConvidadoCreate, ConvidadoUpdate
 
@@ -32,6 +34,36 @@ def get_convidados(db: Session) -> list[Convidado]:
     return db.query(Convidado).order_by(Convidado.data_criacao.desc()).all()
 
 
+def _validar_lotacao(db: Session, data) -> None:
+    """Confere se a unidade e o setor do convite existem no banco."""
+    if data.unidade_id is not None and not db.query(Unidade).filter(
+        Unidade.id == data.unidade_id
+    ).first():
+        raise HTTPException(status_code=422, detail="Unidade informada no convite não existe")
+
+    if data.setor_id is not None and not db.query(Setor).filter(
+        Setor.id == data.setor_id
+    ).first():
+        raise HTTPException(status_code=422, detail="Setor informado no convite não existe")
+
+
+def criar_dados_cadastro(convite: Convidado | None) -> dict:
+    """Devolve os campos do convite que devem sobrescrever o cadastro."""
+    if convite is None:
+        return {}
+
+    dados = {}
+
+    if convite.unidade_id is not None:
+        dados["unidade_id"] = convite.unidade_id
+    if convite.setor_id is not None:
+        dados["setor_id"] = convite.setor_id
+    if convite.area_atuacao:
+        dados["area_atuacao"] = convite.area_atuacao
+
+    return dados
+
+
 def create_convidado(db: Session, data: ConvidadoCreate) -> Convidado:
     """Cria um convite para um e-mail; rejeita duplicatas (409).
 
@@ -50,7 +82,15 @@ def create_convidado(db: Session, data: ConvidadoCreate) -> Convidado:
             detail="Este e-mail já tem uma conta no sistema (não precisa de convite)",
         )
 
-    convidado = Convidado(email=data.email, role=data.role)
+    _validar_lotacao(db, data)
+
+    convidado = Convidado(
+        email=data.email,
+        role=data.role,
+        unidade_id=data.unidade_id,
+        setor_id=data.setor_id,
+        area_atuacao=data.area_atuacao,
+    )
 
     # Sequência padrão do projeto: add -> commit -> refresh.
     db.add(convidado)
@@ -73,6 +113,33 @@ def update_convidado(db: Session, convidado_id: int, data: ConvidadoUpdate) -> C
             detail="Não é permitido convidar um usuário com o papel ADMIN",
         )
 
+    role_final = updates.get("role", convidado.role)
+    unidade_final = updates.get("unidade_id", convidado.unidade_id)
+    setor_final = updates.get("setor_id", convidado.setor_id)
+    area_final = updates.get("area_atuacao", convidado.area_atuacao)
+
+    if role_final == RoleEnum.TECNICO:
+        faltantes = []
+        if unidade_final is None:
+            faltantes.append("unidade")
+        if setor_final is None:
+            faltantes.append("setor")
+        if not area_final:
+            faltantes.append("área de atuação")
+
+        if faltantes:
+            raise HTTPException(
+                status_code=422,
+                detail="Convite de técnico exige: " + ", ".join(faltantes),
+            )
+
+    class _Lotacao:
+        def __init__(self, unidade_id, setor_id):
+            self.unidade_id = unidade_id
+            self.setor_id = setor_id
+
+    _validar_lotacao(db, _Lotacao(unidade_final, setor_final))
+
     for key, value in updates.items():
         setattr(convidado, key, value)
 
@@ -90,16 +157,21 @@ def delete_convidado(db: Session, convidado_id: int) -> None:
     db.commit()
 
 
-def obter_role_do_convite(db: Session, email: str) -> RoleEnum | None:
-    """Devolve o papel de um convite para o e-mail, sem consumi-lo.
+def obter_convite_do_cadastro(db: Session, email: str) -> Convidado | None:
+    """Devolve o convite do e-mail sem consumi-lo.
 
     Usado pelo cadastro (POST /auth/register): o convite é apenas LIDO aqui,
     porque a criação do usuário pode falhar (ex.: 409 de e-mail duplicado) —
     e nesse caso o convite não deve ser perdido. O consumo acontece só depois
     do sucesso, em consumir_convite.
     """
-    convidado = get_convidado_by_email(db, email)
-    return convidado.role if convidado else None
+    return get_convidado_by_email(db, email)
+
+
+def obter_role_do_convite(db: Session, email: str) -> RoleEnum | None:
+    """Compatibilidade: devolve só o papel do convite."""
+    convite = obter_convite_do_cadastro(db, email)
+    return convite.role if convite else None
 
 
 def consumir_convite(db: Session, email: str) -> None:

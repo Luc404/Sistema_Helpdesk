@@ -34,6 +34,7 @@ export interface AuthUser {
     data_nascimento: string | null;
     unidade_id: number | null;
     setor_id: number | null;
+    area_atuacao: string | null;
     status: Status;
     role: Role;
     data_criacao: string;

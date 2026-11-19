@@ -73,9 +73,16 @@ async def register(user: UserCreate, db: Session = Depends(get_db)):
     # Lê o convite SEM consumir: se a criação do usuário falhar (409), o
     # convite em aberto não pode ser descartado — o ADMIN ainda vai querer
     # que este funcionário consiga se cadastrar depois.
-    role = convidado_service.obter_role_do_convite(db, user.email)
+    convite = convidado_service.obter_convite_do_cadastro(db, user.email)
+    role = convite.role if convite else None
 
-    novo_usuario = user_service.create_user(db, user, role=role)
+    # Unidade, setor e área vêm do convite do ADMIN (quando há convite) e
+    # sobrescrevem o que o formulário público enviou.
+    dados_cadastro = user.model_copy(
+        update=convidado_service.criar_dados_cadastro(convite)
+    )
+
+    novo_usuario = user_service.create_user(db, dados_cadastro, role=role)
 
     # Cadastro concluído: agora sim o convite de uso único é consumido.
     convidado_service.consumir_convite(db, user.email)

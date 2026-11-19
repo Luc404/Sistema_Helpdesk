@@ -19,6 +19,7 @@ class UserCreate(BaseModel):
     data_nascimento: Optional[date] = None  # Opcional
     unidade_id: Optional[int] = None        # Usuário pode ser criado sem unidade
     setor_id: Optional[int] = None          # Setor/departamento do usuário (opcional)
+    area_atuacao: Optional[str] = None      # Área de atuação do técnico (opcional)
 
 
 class UserResponse(BaseModel):
@@ -34,6 +35,7 @@ class UserResponse(BaseModel):
     data_nascimento: Optional[date] = None  # Data de nascimento
     unidade_id: Optional[int] = None   # Unidade a qual pertence
     setor_id: Optional[int] = None     # Setor/departamento do usuário
+    area_atuacao: Optional[str] = None # Área de atuação do técnico
     status: StatusEnum                 # ATIVO (entra no sistema) ou INATIVO
     role: RoleEnum                     # USUARIO ou TECNICO (permissão)
     data_criacao: datetime             # Momento do cadastro (UTC)
@@ -58,6 +60,7 @@ class UserUpdate(PartialUpdate):
     data_nascimento: Optional[date] = None # Nova data de nascimento
     unidade_id: Optional[int] = None       # Move o usuário para outra unidade
     setor_id: Optional[int] = None         # Move o usuário para outro setor
+    area_atuacao: Optional[str] = None     # Altera a área de atuação do técnico
     status: Optional[StatusEnum] = None    # Ativa/desativa a conta (só técnico)
     role: Optional[RoleEnum] = None        # Troca o perfil (só técnico)
 

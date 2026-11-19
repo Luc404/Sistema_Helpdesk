@@ -16,6 +16,9 @@ export interface Convidado {
     id: number;
     email: string;
     role: Role;
+    unidade_id: number | null;
+    setor_id: number | null;
+    area_atuacao: string | null;
     data_criacao: string;
 }
 
@@ -23,6 +26,9 @@ export interface Convidado {
 export interface ConvidadoCreate {
     email: string;
     role: Role;
+    unidade_id?: number | null;
+    setor_id?: number | null;
+    area_atuacao?: string | null;
 }
 
 // Ponte entre o painel do ADMIN e a API de convites.
