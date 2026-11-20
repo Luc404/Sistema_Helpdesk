@@ -13,6 +13,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, rotaInicial } from '../context/auth-context';
 import { authService } from '../services/authService';
+import GoogleLogo from '../components/GoogleLogo';
 
 import logo from '../assets/logo.png';
 import illustration from '../assets/modeloFS.png';
@@ -40,6 +41,15 @@ export default function Login() {
   useEffect(() => {
     authService.googleDisponivel().then(setGoogleDisponivel);
   }, []);
+
+  const entrarComGoogle = () => {
+    if (!googleDisponivel) {
+      setErro('Login com Google ainda não foi configurado neste ambiente.');
+      return;
+    }
+
+    window.location.assign(authService.googleUrl());
+  };
 
   // Hook para navegação e contexto de autenticação
   // navigate() troca de rota; "login" vem do AuthProvider e já persiste
@@ -189,23 +199,21 @@ export default function Login() {
                 </button>
               </div>
 
-              {googleDisponivel && (
-                <div className="mt-4">
-                  <div className="d-flex align-items-center gap-3 mb-3">
-                    <hr className="flex-grow-1" />
-                    <span className="text-muted small text-uppercase">ou</span>
-                    <hr className="flex-grow-1" />
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary btn-lg rounded-pill w-100 py-2 fw-bold"
-                    onClick={() => window.location.assign(authService.googleUrl())}
-                  >
-                    <i className="bi bi-google me-2"></i>
-                    Continuar com Google
-                  </button>
+              <div className="mt-4">
+                <div className="d-flex align-items-center gap-3 mb-3">
+                  <hr className="flex-grow-1" />
+                  <span className="text-muted small text-uppercase">ou faça login com:</span>
+                  <hr className="flex-grow-1" />
                 </div>
-              )}
+                <button
+                  type="button"
+                  className="btn btn-outline-secondary btn-lg rounded-pill w-100 py-2 fw-bold"
+                  onClick={entrarComGoogle}
+                >
+                  <GoogleLogo size={20} />
+                  <span className="ms-2">Google</span>
+                </button>
+              </div>
 
               {/* FLUXO TEMPORÁRIO — acesso do ADMIN.
                   Expande um campo para a "chave mestre" (POST /auth/master-key).

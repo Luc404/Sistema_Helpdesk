@@ -1,95 +1,48 @@
-// ============================================
-// TELA: "ESQUECEU MINHA SENHA" (1ª etapa)
-// ============================================
-// Primeira tela do fluxo de recuperação de senha. O usuário digita o
-// e-mail e a API devolve um token de uso único, válido por 120 minutos.
-//
-// COMO O FLUXO FUNCIONA
-//   1. Usuário digita o e-mail e envia o formulário.
-//   2. Chamamos POST /auth/forgot-password.
-//   3. A API responde SEMPRE 200, exista a conta ou não (anti-enumeração:
-//      responder 404 para e-mails desconhecidos permitiria a um atacante
-//      descobrir quais contas estão cadastradas). Por isso o sucesso
-//      aqui NÃO é definido pelo status da requisição, e sim pelo campo
-//      "link" vir preenchido.
-//   4. Em desenvolvimento o link é mostrado na tela (não há SMTP no
-//      projeto). O botão leva para a 2ª etapa já com o token em mãos.
-//
-// EM PRODUÇÃO
-//   O campo "link" deixou de ser devolvido pela API e o token passa a
-//   chegar por e-mail. Esta tela deixa de mostrar o bloco verde e volta
-//   a ser apenas "confirme que o e-mail foi enviado".
-
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { authService } from '../services/authService';
 import { traduzirErroApi } from '../services/erroApi';
+import GoogleLogo from '../components/GoogleLogo';
 import logo from '../assets/logo.png';
 import illustration from '../assets/modeloFS.png';
 
-// Página de recuperação de senha - solicita o token de redefinição
 export default function EsqueceuSenha() {
-  // E-mail informado pelo usuário (campo controlado do formulário).
   const [email, setEmail] = useState('');
-
-  // Mensagem de erro e estado de envio.
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
-
-  // Resposta da API após o envio. Separada em dois campos porque elas
-  // aparecem em momentos diferentes:
-  //   - "mensagem" é a confirmação neutra, exibida sempre;
-  //   - "link" só existe em desenvolvimento (ver nota no topo do arquivo).
   const [confirmacao, setConfirmacao] = useState('');
-  const [linkGerado, setLinkGerado] = useState('');
-  const [tokenGerado, setTokenGerado] = useState('');
   const [googleDisponivel, setGoogleDisponivel] = useState(false);
+
+  const navigate = useNavigate();
 
   useEffect(() => {
     authService.googleDisponivel().then(setGoogleDisponivel);
   }, []);
 
-  // Hook de navegação: leva o usuário para a 2ª etapa do fluxo.
-  const navigate = useNavigate();
+  const entrarComGoogle = () => {
+    if (!googleDisponivel) {
+      setErro('Login com Google ainda não foi configurado neste ambiente.');
+      return;
+    }
 
-  // Solicita o token de redefinição de senha.
-  // Disparado pelo onSubmit do <form>, ou seja, ao clicar em "Enviar"
-  // ou ao pressionar Enter dentro do campo de e-mail.
+    window.location.assign(authService.googleUrl());
+  };
+
   const handleSubmit = async (e) => {
-    // Impede o recarregamento da página que o navegador faria por padrão.
     e.preventDefault();
 
-    // Limpa os avisos da tentativa anterior antes de mostrar os novos.
     setErro('');
     setConfirmacao('');
-    setLinkGerado('');
-    setTokenGerado('');
-
     setEnviando(true);
 
     try {
       const resposta = await authService.esqueceuSenha(email.trim());
-
-      // A mensagem é SEMPRE a mesma, exista ou não a conta. Exibi-la é o
-      // que confirma ao usuário que o pedido foi registrado.
       setConfirmacao(resposta.mensagem);
-
-      // "link" só vem preenchido em desenvolvimento, quando o backend
-      // ainda devolve o token no corpo da resposta. Em produção este
-      // bloco nunca aparece, porque o link chega por e-mail.
-      if (resposta.link) {
-        setLinkGerado(resposta.link);
-        setTokenGerado(resposta.token || '');
-      }
     } catch (falha) {
-      // Erros de rede / servidor fora do ar. A rota em si quase nunca
-      // devolve 4xx, porque a resposta é 200 tanto para e-mails válidos
-      // quanto inválidos — a checagem real é feita no if acima.
       const { texto } = traduzirErroApi(falha, 'solicitar a redefinição de senha');
       setErro(texto);
     } finally {
-      // Roda nos dois caminhos: devolve o botão ao estado normal.
       setEnviando(false);
     }
   };
@@ -122,7 +75,7 @@ export default function EsqueceuSenha() {
                 </div>
                 <h2 className="text-secondary fw-bold mb-2">Recuperar senha</h2>
                 <p className="text-secondary-emphasis mb-0" style={styles.desc}>
-                  Informe o e-mail da sua conta. Se ele estiver cadastrado, enviaremos as instruções para criar uma nova senha.
+                  Informe o e-mail da sua conta. Enviaremos um link para criar uma nova senha em uma nova aba.
                 </p>
               </div>
 
@@ -176,45 +129,21 @@ export default function EsqueceuSenha() {
                 )}
               </button>
 
-              {googleDisponivel && (
-                <div className="mt-4">
-                  <div className="d-flex align-items-center gap-3 mb-3">
-                    <hr className="flex-grow-1" />
-                    <span className="text-muted small text-uppercase">ou</span>
-                    <hr className="flex-grow-1" />
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary btn-lg rounded-pill w-100 fw-bold"
-                    onClick={() => window.location.assign(authService.googleUrl())}
-                  >
-                    <i className="bi bi-google me-2"></i>
-                    Entrar com minha conta Google
-                  </button>
-                  <p className="text-secondary small text-center mt-2 mb-0">
-                    Se você cadastrou com Google, entre direto pela sua conta — não há senha para redefinir.
-                  </p>
+              <div className="mt-4">
+                <div className="d-flex align-items-center gap-3 mb-3">
+                  <hr className="flex-grow-1" />
+                  <span className="text-muted small text-uppercase">ou faça login com:</span>
+                  <hr className="flex-grow-1" />
                 </div>
-              )}
-
-              {linkGerado && (
-                <div className="alert alert-info border-0 mt-3 mb-0 small" style={styles.blocoLink}>
-                  <div className="fw-bold mb-2">
-                    <i className="bi bi-code-slash me-2"></i>
-                    Link de redefinição (desenvolvimento)
-                  </div>
-                  <code className="d-block p-2 rounded bg-white border mb-2" style={styles.token}>
-                    {linkGerado}
-                  </code>
-                  <button
-                    type="button"
-                    className="btn btn-outline-secondary btn-sm rounded-pill w-100 fw-bold"
-                    onClick={() => navigate(`/redefinir-senha?token=${encodeURIComponent(tokenGerado)}`)}
-                  >
-                    Ir para a nova senha
-                  </button>
-                </div>
-              )}
+                <button
+                  type="button"
+                  className="btn btn-light border rounded-pill w-100 py-2 fw-semibold"
+                  onClick={entrarComGoogle}
+                >
+                  <GoogleLogo size={20} />
+                  <span className="ms-2">Google</span>
+                </button>
+              </div>
 
               <div className="text-center mt-4 pt-3 border-top">
                 <button
@@ -234,9 +163,6 @@ export default function EsqueceuSenha() {
   );
 }
 
-// Estilos inline do componente.
-// O mesmo conjunto é repetido em RedefinirSenha.jsx: as duas telas são
-// públicos (sem a SidebarLayout) e seguem o mesmo formato de card central.
 const styles = {
   painel: {
     background: 'linear-gradient(160deg, #6c757d 0%, #495057 55%, #343a40 100%)',
@@ -279,11 +205,4 @@ const styles = {
     fontSize: '1.8rem',
   },
   botao: { letterSpacing: '0.06em' },
-  blocoLink: { borderRadius: '12px' },
-  token: {
-    color: '#495057',
-    wordBreak: 'break-all',
-    fontSize: '0.72rem',
-    lineHeight: 1.5,
-  },
 };

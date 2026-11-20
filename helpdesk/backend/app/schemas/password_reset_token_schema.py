@@ -29,16 +29,7 @@ class PasswordResetRequest(BaseModel):
 
 
 class PasswordResetResponse(BaseModel):
-    """Resposta da 1ª etapa.
-
-    IMPORTANTE: em produção, os campos "token" e "link" NÃO devem ser
-    devolvidos — o token tem que viajar apenas no e-mail. Aqui eles existem
-    porque o projeto ainda não tem servidor SMTP configurado, e o frontend
-    precisa de alguma forma de mostrar o link ao usuário em desenvolvimento.
-    """
-    mensagem: str  # Texto neutro, idêntico exista ou não a conta
-    token: Optional[str] = None  # Token cru (só em desenvolvimento)
-    link: Optional[str] = None   # Link completo de redefinição (idem)
+    mensagem: str
 
 
 class PasswordResetTokenStatus(BaseModel):

@@ -277,17 +277,18 @@ async def forgot_password(data: PasswordResetRequest, db: Session = Depends(get_
       2. Procura um usuário ATIVO com esse e-mail.
       3. Se encontrar, revoga os tokens anteriores dele e cria um novo,
          válido por PASSWORD_RESET_EXPIRE_MINUTES minutos (padrão: 120).
-      4. Devolve o link de redefinição para o frontend exibir.
+      4. Envia o link de redefinição por e-mail, com token de uso único.
 
     SEGURANÇA (anti-enumeração de contas):
       A resposta é SEMPRE 200 com a mesma mensagem, exista o e-mail ou não.
       Antes, esta rota devolvia 404 para e-mails desconhecidos, o que
       permitia a um atacante descobrir quais contas estão cadastradas
-      comparando 200 x 404. O campo "token" vem null nesse caso.
+      comparando 200 x 404. O token nunca sai na resposta da API.
 
     Respostas:
-      200 → { mensagem, token, link } (token/link só existem se a conta existir).
+      200 → { mensagem }.
       422 → e-mail mal formatado.
+      503 → falha ao enviar o e-mail de redefinição.
     """
     return password_reset_token_service.create_reset_token(db, data.email)
 

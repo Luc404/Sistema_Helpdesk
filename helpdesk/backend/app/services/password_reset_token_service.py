@@ -4,7 +4,7 @@
 # Reúne as regras de negócio do fluxo de recuperação de senha, que tem
 # DUAS etapas no backend:
 #
-#   1ª etapa  ->  create_reset_token()   gera um token e devolve um link
+#   1ª etapa  ->  create_reset_token()   gera o token e envia o link por e-mail
 #   2ª etapa  ->  reset_password()       valida o token e grava a nova senha
 #
 # Decisões de segurança implementadas aqui:
@@ -16,12 +16,6 @@
 #     que exista no máximo um link vivo por conta.
 #   - A resposta NÃO revela se o e-mail existe (anti-enumeração de contas).
 #
-# Por que o e-mail não é enviado de verdade: o projeto não possui um
-# servidor SMTP configurado. Enquanto isso, o link de redefinição é
-# devolvido no corpo da resposta e mostrado na tela (ver
-# frontend/src/pages/EsqueceuSenha.jsx). O ponto de troca para o envio
-# real está isolado em montar_link_redefinicao().
-
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -31,6 +25,7 @@ from fastapi import HTTPException, status
 from app.config import settings
 from app.models.password_reset_token import PasswordResetToken
 from app.models.user import StatusEnum, User
+from app.services import email_service
 
 
 # Mensagem devolvida em TODOS os casos do pedido de token, exista o e-mail
@@ -108,14 +103,7 @@ def _limpar_tokens_expirados(db: Session) -> int:
 
 
 def montar_link_redefinicao(token: str) -> str:
-    """Monta o link completo que o usuário deveria receber por e-mail.
-
-    >>> ESTE É O PONTO DE TROCA PARA O E-MAIL REAL <<<
-    Hoje o link é apenas devolvido na resposta da API e exibido na tela,
-    porque o projeto não tem SMTP configurado. Quando houver servidor de
-    e-mail, este valor deve ser enviado para o usuário (e a resposta da API
-    deve parar de devolver o token, para não vazar o acesso por quem
-    interceptar a chamada).
+    """Monta a URL completa enviada por e-mail ao usuário.
 
     (parametro) token: token cru gerado em create_reset_token().
     (retorno): URL completo, ex.: http://localhost:5173/redefinir-senha?token=...
@@ -128,8 +116,8 @@ def create_reset_token(db: Session, email: str) -> dict:
 
     (parametro) db: sessão do banco injetada pelo FastAPI.
     (parametro) email: e-mail digitado na tela "Esqueceu a senha".
-    (retorno): dicionário com "mensagem" (sempre igual) e, apenas em
-               desenvolvimento, "token" e "link".
+    (retorno): dicionário com "mensagem" (sempre igual). O token nunca
+               sai da API: ele vai apenas no e-mail enviado ao usuário.
 
     Observações de segurança:
       - NÃO levanta 404 quando o e-mail não existe. A resposta é a mesma
@@ -150,8 +138,8 @@ def create_reset_token(db: Session, email: str) -> dict:
     # E-mail inexistente ou conta inativa: a resposta é idêntica à de sucesso.
     # O código_http 200 é mantido para que o frontend não diferencie os casos.
     if not user:
-        db.commit()  # persiste a limpeza feita por _limpar_tokens_expirados
-        return {"mensagem": MENSAGEM_NEUTRA, "token": None, "link": None}
+        db.commit()
+        return {"mensagem": MENSAGEM_NEUTRA}
 
     # Só pode existir um link vivo por conta: derruba os anteriores.
     _revogar_tokens_anteriores(db, user.id)
@@ -171,13 +159,12 @@ def create_reset_token(db: Session, email: str) -> dict:
     db.add(reset_token)
     db.commit()
 
-    # Em produção o token NÃO deve sair daqui: ele viajaria no corpo do
-    # e-mail. Enquanto não houver SMTP, devolvemos para o front exibir.
-    return {
-        "mensagem": MENSAGEM_NEUTRA,
-        "token": token,
-        "link": montar_link_redefinicao(token),
-    }
+    email_service.enviar_redefinicao_senha(
+        user.email,
+        montar_link_redefinicao(token),
+    )
+
+    return {"mensagem": MENSAGEM_NEUTRA}
 
 
 def validar_token(db: Session, token: str) -> PasswordResetToken:

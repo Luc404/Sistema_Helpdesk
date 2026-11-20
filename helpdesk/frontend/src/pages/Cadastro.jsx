@@ -17,6 +17,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { authService } from '../services/authService';
 import { traduzirErroApi } from '../services/erroApi';
 import { ERRO_SENHA_CURTA, senhaAtendeTamanho } from '../constants/labels';
+import GoogleLogo from '../components/GoogleLogo';
 import logo from '../assets/logo.png';
 import illustration from '../assets/modeloFS.png';
 
@@ -41,6 +42,15 @@ export default function Cadastro() {
   useEffect(() => {
     authService.googleDisponivel().then(setGoogleDisponivel);
   }, []);
+
+  const entrarComGoogle = () => {
+    if (!googleDisponivel) {
+      setErro('Cadastro com Google ainda não foi configurado neste ambiente.');
+      return;
+    }
+
+    window.location.assign(authService.googleUrl());
+  };
 
   // Hook para navegação entre páginas
   const navigate = useNavigate();
@@ -248,23 +258,21 @@ export default function Cadastro() {
                 </button>
               </div>
 
-              {googleDisponivel && (
-                <div className="mt-4">
-                  <div className="d-flex align-items-center gap-3 mb-3">
-                    <hr className="flex-grow-1" />
-                    <span className="text-light small text-uppercase">ou</span>
-                    <hr className="flex-grow-1" />
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-light rounded-pill w-100 py-2 fw-bold text-secondary text-uppercase"
-                    onClick={() => window.location.assign(authService.googleUrl())}
-                  >
-                    <i className="bi bi-google me-2"></i>
-                    Criar conta com Google
-                  </button>
+              <div className="mt-4">
+                <div className="d-flex align-items-center gap-3 mb-3">
+                  <hr className="flex-grow-1" />
+                  <span className="text-light small text-uppercase">ou faça login com:</span>
+                  <hr className="flex-grow-1" />
                 </div>
-              )}
+                <button
+                  type="button"
+                  className="btn btn-light rounded-pill w-100 py-2 fw-bold text-secondary text-uppercase"
+                  onClick={entrarComGoogle}
+                >
+                  <GoogleLogo size={20} />
+                  <span className="ms-2">Google</span>
+                </button>
+              </div>
             </form>
           </div>
 

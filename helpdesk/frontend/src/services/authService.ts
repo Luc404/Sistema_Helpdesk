@@ -47,16 +47,8 @@ export interface LoginResponse {
     user: AuthUser;
 }
 
-// Resposta de POST /auth/forgot-password (1ª etapa da recuperação).
-//
-// "token" e "link" NUNCA viriam preenchidos em produção: eles existem
-// porque o projeto não tem servidor de e-mail configurado, então o
-// link precisa ser mostrado na tela para o usuário conseguir testar.
-// Quando o SMTP existir, o backend deixa de devolvê-los.
 export interface EsqueceuSenhaResponse {
     mensagem: string;
-    token: string | null;
-    link: string | null;
 }
 
 // Resposta de GET /auth/reset-password/validar.

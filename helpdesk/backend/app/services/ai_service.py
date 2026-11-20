@@ -854,9 +854,8 @@ _INTENCOES_CHAT: tuple[_IntencaoChat, ...] = (
         ),
         resposta=(
             "Na tela de login, clique em 'Esqueceu a senha?', informe seu e-mail "
-            "e use o token/link gerado para abrir 'Definir nova senha'. A nova "
-            "senha precisa ter pelo menos 6 caracteres. Em ambiente sem e-mail, "
-            "o link aparece na própria tela."
+            "e abra o link recebido por e-mail; ele abre a tela 'Definir nova senha' "
+            "em uma nova aba. A nova senha precisa ter pelo menos 6 caracteres."
         ),
         fontes=("Redefinir senha", "Não consigo acessar minha conta"),
         sugestoes=("Por que não recebi o e-mail?", "Posso enviar minha senha para o suporte?"),
@@ -879,10 +878,10 @@ _INTENCOES_CHAT: tuple[_IntencaoChat, ...] = (
             "validade do token",
         ),
         resposta=(
-            "O token de redefinição vale 120 minutos e é de uso único. Se "
-            "expirou, volte em 'Esqueceu a senha?' e gere outro. Em desenvolvimento "
-            "o link aparece na tela; em produção ele chega por e-mail. Se o e-mail "
-            "não for reconhecido, procure o administrador para conferir seu cadastro."
+            "O token de redefinição vale 120 minutos e é de uso único. Se expirou, "
+            "volte em 'Esqueceu a senha?' e gere outro; o novo link chega por "
+            "e-mail e abre em uma nova aba. Verifique também a caixa de spam. Se o "
+            "e-mail não for reconhecido, procure o administrador para conferir seu cadastro."
         ),
         fontes=("Redefinir senha", "Não consigo acessar minha conta"),
         sugestoes=("Como redefinir minha senha?", "Quem posso procurar para ajudar?"),

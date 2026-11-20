@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { authStorage } from '../services/authStorage';
 import { authService } from '../services/authService';
 import { rotaInicial } from '../context/auth-context';
+import GoogleLogo from '../components/GoogleLogo';
 import logo from '../assets/logo.png';
 
 export default function GoogleCallback() {
@@ -64,7 +65,7 @@ export default function GoogleCallback() {
       <div className="card border-0 shadow-sm p-4 p-md-5 text-center" style={{ maxWidth: '460px', borderRadius: '18px' }}>
         <img src={logo} alt="The Robbins Logo" className="img-fluid mb-4" style={{ maxWidth: '160px' }} />
         <div className="mb-3" style={{ fontSize: '2rem', color: '#6c757d' }}>
-          <i className={falhou ? 'bi bi-exclamation-circle' : 'bi bi-google'}></i>
+          {falhou ? <i className="bi bi-exclamation-circle"></i> : <GoogleLogo size={40} />}
         </div>
         <h1 className="h4 text-secondary fw-bold mb-3">{falhou ? 'Não foi possível entrar' : 'Login com Google'}</h1>
         <p className="text-secondary-emphasis mb-4">{mensagem}</p>

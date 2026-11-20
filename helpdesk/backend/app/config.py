@@ -55,6 +55,14 @@ class Settings(BaseSettings):
     GOOGLE_ALLOWED_DOMAIN: str = ""
     GOOGLE_OAUTH_COOKIE_SECURE: bool = False
 
+    SMTP_HOST: str = "smtp.gmail.com"
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM: str = ""
+    SMTP_USE_TLS: bool = True
+    SMTP_USE_SSL: bool = False
+
     # ============================================
     # INTELIGÊNCIA ARTIFICIAL (compatível com OpenAI)
     # ============================================

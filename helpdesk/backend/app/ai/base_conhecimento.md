@@ -97,8 +97,7 @@ no chamado para a equipe analisar.
 
 1. Na tela de login, clique em "Esqueceu a senha?".
 2. Informe seu e-mail.
-3. Use o token gerado para acessar a tela de redefinição. Sem e-mail
-   configurado (desenvolvimento), o link aparece na própria tela.
+3. Abra o link recebido por e-mail; ele abre a tela de redefinição em uma nova aba.
 4. Defina uma nova senha com pelo menos 6 caracteres.
 
 O token vale 120 minutos e é de uso único. Se expirar, gere outro na mesma
