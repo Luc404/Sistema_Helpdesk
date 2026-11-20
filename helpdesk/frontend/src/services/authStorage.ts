@@ -26,6 +26,10 @@ export const authStorage = {
     // Devolve o usuário salvo já convertido de JSON para objeto.
     // O genérico <T> deixa cada chamador informar o tipo esperado
     // (ex.: getUser<AuthUser>()).
+    setToken(token: string) {
+        localStorage.setItem(TOKEN_KEY, token);
+    },
+
     getUser<T>(): T | null {
         const salvo = localStorage.getItem(USER_KEY);
 

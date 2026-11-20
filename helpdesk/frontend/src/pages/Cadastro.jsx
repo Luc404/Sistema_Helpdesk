@@ -12,7 +12,7 @@
 //     setor definidos pelo ADMIN no convite. A promoção para TÉCNICO também
 //     é feita pelo ADMIN, no momento do convite.
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { authService } from '../services/authService';
 import { traduzirErroApi } from '../services/erroApi';
@@ -36,6 +36,11 @@ export default function Cadastro() {
   // Antes esta página usava alert(), que não integra com o layout.
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [googleDisponivel, setGoogleDisponivel] = useState(false);
+
+  useEffect(() => {
+    authService.googleDisponivel().then(setGoogleDisponivel);
+  }, []);
 
   // Hook para navegação entre páginas
   const navigate = useNavigate();
@@ -242,6 +247,24 @@ export default function Cadastro() {
                   {enviando ? 'Criando...' : 'Criar'}
                 </button>
               </div>
+
+              {googleDisponivel && (
+                <div className="mt-4">
+                  <div className="d-flex align-items-center gap-3 mb-3">
+                    <hr className="flex-grow-1" />
+                    <span className="text-light small text-uppercase">ou</span>
+                    <hr className="flex-grow-1" />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-light rounded-pill w-100 py-2 fw-bold text-secondary text-uppercase"
+                    onClick={() => window.location.assign(authService.googleUrl())}
+                  >
+                    <i className="bi bi-google me-2"></i>
+                    Criar conta com Google
+                  </button>
+                </div>
+              )}
             </form>
           </div>
 

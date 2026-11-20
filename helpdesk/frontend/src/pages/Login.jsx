@@ -9,9 +9,10 @@
 // AuthProvider, que é quem chama o backend e guarda o token no
 // localStorage (ver context/AuthProvider.jsx e services/authStorage.ts).
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, rotaInicial } from '../context/auth-context';
+import { authService } from '../services/authService';
 
 import logo from '../assets/logo.png';
 import illustration from '../assets/modeloFS.png';
@@ -34,6 +35,11 @@ export default function Login() {
   const [mostrandoChave, setMostrandoChave] = useState(false);
   const [chave, setChave] = useState('');
   const [carregandoChave, setCarregandoChave] = useState(false);
+  const [googleDisponivel, setGoogleDisponivel] = useState(false);
+
+  useEffect(() => {
+    authService.googleDisponivel().then(setGoogleDisponivel);
+  }, []);
 
   // Hook para navegação e contexto de autenticação
   // navigate() troca de rota; "login" vem do AuthProvider e já persiste
@@ -182,6 +188,24 @@ export default function Login() {
                   Registrar-se
                 </button>
               </div>
+
+              {googleDisponivel && (
+                <div className="mt-4">
+                  <div className="d-flex align-items-center gap-3 mb-3">
+                    <hr className="flex-grow-1" />
+                    <span className="text-muted small text-uppercase">ou</span>
+                    <hr className="flex-grow-1" />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-lg rounded-pill w-100 py-2 fw-bold"
+                    onClick={() => window.location.assign(authService.googleUrl())}
+                  >
+                    <i className="bi bi-google me-2"></i>
+                    Continuar com Google
+                  </button>
+                </div>
+              )}
 
               {/* FLUXO TEMPORÁRIO — acesso do ADMIN.
                   Expande um campo para a "chave mestre" (POST /auth/master-key).

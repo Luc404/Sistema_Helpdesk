@@ -120,6 +120,24 @@ def garantir_colunas_lotacao_tecnico(db_engine) -> None:
                 )
 
 
+def garantir_coluna_google_sub(db_engine) -> None:
+    inspetor = inspect(db_engine)
+
+    if "users" not in inspetor.get_table_names():
+        return
+
+    colunas = {coluna["name"] for coluna in inspetor.get_columns("users")}
+
+    if "google_sub" in colunas:
+        return
+
+    with db_engine.begin() as conexao:
+        conexao.execute(text("ALTER TABLE users ADD COLUMN google_sub VARCHAR(255)"))
+        conexao.execute(
+            text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_google_sub ON users (google_sub)")
+        )
+
+
 def garantir_colunas_prioridade_ia(db_engine) -> None:
     """Adiciona as colunas de auditoria da prioridade à tabela tickets.
 
@@ -203,6 +221,8 @@ garantir_coluna_setor(engine)
 
 # 1.1.1. Migração leve da lotação/área de atuação do técnico.
 garantir_colunas_lotacao_tecnico(engine)
+
+garantir_coluna_google_sub(engine)
 
 # 1.1.2. Migração leve das colunas de auditoria da prioridade da IA.
 garantir_colunas_prioridade_ia(engine)

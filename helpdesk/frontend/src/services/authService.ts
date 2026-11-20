@@ -65,7 +65,25 @@ export interface SituacaoToken {
     mensagem: string;
 }
 
+export interface GoogleStatus {
+    disponivel: boolean;
+}
+
 export const authService = {
+    googleUrl(): string {
+        const base = (api.defaults.baseURL || 'http://127.0.0.1:8000').replace(/\/$/, '');
+        return `${base}/auth/google/login`;
+    },
+
+    async googleDisponivel(): Promise<boolean> {
+        try {
+            const response = await api.get<GoogleStatus>('/auth/google/status');
+            return response.data.disponivel;
+        } catch {
+            return false;
+        }
+    },
+
     // Autentica o usuário e devolve o token + os dados do perfil.
     // Erros esperados: 401 (e-mail ou senha errados) e 403 (conta inativa).
     async login(dados: LoginPayload): Promise<LoginResponse> {

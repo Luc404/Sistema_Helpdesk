@@ -20,7 +20,7 @@
 //   chegar por e-mail. Esta tela deixa de mostrar o bloco verde e volta
 //   a ser apenas "confirme que o e-mail foi enviado".
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { authService } from '../services/authService';
@@ -44,6 +44,11 @@ export default function EsqueceuSenha() {
   const [confirmacao, setConfirmacao] = useState('');
   const [linkGerado, setLinkGerado] = useState('');
   const [tokenGerado, setTokenGerado] = useState('');
+  const [googleDisponivel, setGoogleDisponivel] = useState(false);
+
+  useEffect(() => {
+    authService.googleDisponivel().then(setGoogleDisponivel);
+  }, []);
 
   // Hook de navegação: leva o usuário para a 2ª etapa do fluxo.
   const navigate = useNavigate();
@@ -170,6 +175,27 @@ export default function EsqueceuSenha() {
                   </>
                 )}
               </button>
+
+              {googleDisponivel && (
+                <div className="mt-4">
+                  <div className="d-flex align-items-center gap-3 mb-3">
+                    <hr className="flex-grow-1" />
+                    <span className="text-muted small text-uppercase">ou</span>
+                    <hr className="flex-grow-1" />
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-outline-secondary btn-lg rounded-pill w-100 fw-bold"
+                    onClick={() => window.location.assign(authService.googleUrl())}
+                  >
+                    <i className="bi bi-google me-2"></i>
+                    Entrar com minha conta Google
+                  </button>
+                  <p className="text-secondary small text-center mt-2 mb-0">
+                    Se você cadastrou com Google, entre direto pela sua conta — não há senha para redefinir.
+                  </p>
+                </div>
+              )}
 
               {linkGerado && (
                 <div className="alert alert-info border-0 mt-3 mb-0 small" style={styles.blocoLink}>

@@ -9,7 +9,10 @@
 #
 # As docstrings de cada endpoint aparecem também no Swagger.
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from urllib.parse import quote
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi.responses import RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -30,7 +33,13 @@ from app.schemas.password_reset_token_schema import (
     PasswordResetConfirm,
     PasswordResetTokenStatus,
 )
-from app.services import user_service, password_reset_token_service, convidado_service
+from app.services import (
+    user_service,
+    password_reset_token_service,
+    convidado_service,
+    google_auth_service,
+)
+from app.services.google_auth_service import GoogleAuthError
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
@@ -171,6 +180,64 @@ async def login_master_key(data: MasterKeyLogin, db: Session = Depends(get_db)):
 
     token = create_access_token({"sub": str(admin.id)})
     return TokenResponse(access_token=token, user=admin)
+
+
+@router.get("/google/status")
+async def google_status():
+    return {"disponivel": google_auth_service.configurado()}
+
+
+@router.get("/google/login")
+async def google_login():
+    if not google_auth_service.configurado():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Login com Google não está configurado no servidor.",
+        )
+
+    url, cookie = google_auth_service.iniciar_autorizacao()
+    resposta = RedirectResponse(url, status_code=status.HTTP_307_TEMPORARY_REDIRECT)
+    resposta.set_cookie(
+        google_auth_service.cookie_nome(),
+        cookie,
+        max_age=google_auth_service.duracao_cookie(),
+        httponly=True,
+        samesite="lax",
+        secure=settings.GOOGLE_OAUTH_COOKIE_SECURE,
+        path="/auth/google",
+    )
+    return resposta
+
+
+@router.get("/google/callback")
+async def google_callback(request: Request, db: Session = Depends(get_db)):
+    destino = f"{settings.FRONTEND_URL.rstrip('/')}/auth/google/callback"
+
+    def redirecionar(mensagem_erro: str | None = None, token: str | None = None):
+        fragmento = (
+            f"erro={quote(mensagem_erro, safe='')}"
+            if mensagem_erro
+            else f"access_token={quote(token or '', safe='')}"
+        )
+        resposta = RedirectResponse(f"{destino}#{fragmento}", status_code=302)
+        resposta.delete_cookie(google_auth_service.cookie_nome(), path="/auth/google")
+        return resposta
+
+    try:
+        if request.query_params.get("error"):
+            raise GoogleAuthError("Login com Google cancelado ou negado.")
+
+        usuario = await google_auth_service.finalizar_autorizacao(
+            db,
+            request.query_params.get("code"),
+            request.query_params.get("state"),
+            request.cookies.get(google_auth_service.cookie_nome()),
+        )
+    except GoogleAuthError as erro:
+        return redirecionar(mensagem_erro=str(erro))
+
+    token = create_access_token({"sub": str(usuario.id)})
+    return redirecionar(token=token)
 
 
 # ----------------------------------------------------------

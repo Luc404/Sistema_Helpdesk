@@ -33,6 +33,7 @@ import { UnidadesAdmin } from './pages/UnidadesAdmin';
 import { AdminHome } from './pages/AdminHome';
 import { Sobre } from './pages/Sobre';
 import { ChatFuncionarios } from './pages/ChatFuncionarios';
+import GoogleCallback from './pages/GoogleCallback';
 
 import { rotaInicial } from './context/auth-context';
 
@@ -139,6 +140,8 @@ export default function App() {
               </RotaPublica>
             }
           />
+
+          <Route path="/auth/google/callback" element={<GoogleCallback />} />
 
           {/* Rotas protegidas - exigem sessão válida */}
           <Route path="/home" element={<RotaProtegida><Home /></RotaProtegida>} />
