@@ -340,12 +340,12 @@ export const ChatFuncionarios = () => {
 
         <div
           className="card border-0 shadow-sm overflow-hidden"
-          style={{ height: 'calc(100vh - 13rem)', minHeight: '36rem' }}
+          style={{ height: 'calc(100vh - 13rem)', minHeight: '28rem' }}
         >
           <div className="row g-0 h-100">
             <aside
               className="col-12 col-lg-4 col-xl-3 border-end bg-white d-flex flex-column"
-              style={{ minHeight: 0, overflow: 'hidden' }}
+              style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}
             >
               <div className="p-3 border-bottom">
                 <button
@@ -361,10 +361,9 @@ export const ChatFuncionarios = () => {
               </div>
 
               <div
-                className="flex-grow-1 overflow-auto"
-                style={{ minHeight: 0, overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' }}
+                className="p-3 border-bottom d-flex flex-column"
+                style={{ flex: '1 1 45%', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' }}
               >
-                <div className="p-3 border-bottom">
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <h6 className="fw-bold text-secondary mb-0">
                     <i className="bi bi-chat-square-text me-2"></i>
@@ -452,7 +451,10 @@ export const ChatFuncionarios = () => {
                 </form>
               </div>
 
-                <div className="p-3 pb-4 border-top bg-white">
+              <div
+                className="p-3 pb-4 border-top bg-white d-flex flex-column"
+                style={{ flex: '1 1 55%', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' }}
+              >
                 <div className="d-flex justify-content-between align-items-center mb-3">
                   <h6 className="fw-bold text-secondary mb-0">
                     <i className="bi bi-person-lines-fill me-2"></i>
@@ -537,11 +539,13 @@ export const ChatFuncionarios = () => {
                     </button>
                   </div>
                 ))}
-                </div>
               </div>
             </aside>
 
-            <section className="col-12 col-lg-8 col-xl-9 d-flex flex-column bg-light" style={{ minHeight: 0 }}>
+            <section
+              className="col-12 col-lg-8 col-xl-9 d-flex flex-column bg-light"
+              style={{ height: '100%', minHeight: 0, overflow: 'hidden' }}
+            >
               <header className="p-3 border-bottom bg-white d-flex flex-column flex-sm-row justify-content-between align-items-sm-center gap-3">
                 <div className="d-flex align-items-center gap-3">
                   <div
@@ -608,7 +612,11 @@ export const ChatFuncionarios = () => {
                 </div>
               </header>
 
-              <div ref={corpoRef} className="flex-grow-1 overflow-auto p-3 p-md-4" style={{ minHeight: 0 }}>
+              <div
+                ref={corpoRef}
+                className="flex-grow-1 overflow-auto p-3 p-md-4"
+                style={{ minHeight: 0, overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch' }}
+              >
                 {erroMensagens && (
                   <div className="alert alert-danger py-2 small" role="alert">
                     {erroMensagens}
