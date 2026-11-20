@@ -1,9 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 import { authService } from '../services/authService';
 import { traduzirErroApi } from '../services/erroApi';
-import GoogleLogo from '../components/GoogleLogo';
 import logo from '../assets/logo.png';
 import illustration from '../assets/modeloFS.png';
 
@@ -12,22 +11,8 @@ export default function EsqueceuSenha() {
   const [erro, setErro] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [confirmacao, setConfirmacao] = useState('');
-  const [googleDisponivel, setGoogleDisponivel] = useState(false);
 
   const navigate = useNavigate();
-
-  useEffect(() => {
-    authService.googleDisponivel().then(setGoogleDisponivel);
-  }, []);
-
-  const entrarComGoogle = () => {
-    if (!googleDisponivel) {
-      setErro('Login com Google ainda não foi configurado neste ambiente.');
-      return;
-    }
-
-    window.location.assign(authService.googleUrl());
-  };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -128,22 +113,6 @@ export default function EsqueceuSenha() {
                   </>
                 )}
               </button>
-
-              <div className="mt-4">
-                <div className="d-flex align-items-center gap-3 mb-3">
-                  <hr className="flex-grow-1" />
-                  <span className="text-muted small text-uppercase">ou faça login com:</span>
-                  <hr className="flex-grow-1" />
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-light border rounded-pill w-100 py-2 fw-semibold"
-                  onClick={entrarComGoogle}
-                >
-                  <GoogleLogo size={20} />
-                  <span className="ms-2">Google</span>
-                </button>
-              </div>
 
               <div className="text-center mt-4 pt-3 border-top">
                 <button
