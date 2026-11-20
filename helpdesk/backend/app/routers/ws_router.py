@@ -21,6 +21,7 @@
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 
 from app.database import SessionLocal
+from app.models.grupo_conversa import GrupoParticipante
 from app.models.user import RoleEnum, StatusEnum, User
 from app.security import decode_access_token
 from app.websocket_manager import chat_manager, manager
@@ -97,8 +98,19 @@ async def ws_tickets(websocket: WebSocket, token: str = Query(...)):
 
 
 @router.websocket("/ws/chat")
-async def ws_chat(websocket: WebSocket, token: str = Query(...)):
+async def ws_chat(
+    websocket: WebSocket,
+    token: str = Query(...),
+    grupo_id: int | None = Query(default=None),
+):
     db = SessionLocal()
+
+    if grupo_id is not None:
+        try:
+            grupo_id = int(grupo_id)
+        except (TypeError, ValueError):
+            await websocket.close(code=1008)
+            return
 
     try:
         payload = decode_access_token(token)
@@ -123,14 +135,27 @@ async def ws_chat(websocket: WebSocket, token: str = Query(...)):
             await websocket.close(code=1008)
             return
 
-        await chat_manager.connect(websocket)
+        if grupo_id is not None:
+            participa = (
+                db.query(GrupoParticipante)
+                .filter(
+                    GrupoParticipante.grupo_id == grupo_id,
+                    GrupoParticipante.user_id == usuario.id,
+                )
+                .first()
+            )
+            if not participa:
+                await websocket.close(code=1008)
+                return
+
+        await chat_manager.connect(websocket, grupo_id)
 
         while True:
             await websocket.receive_text()
 
     except WebSocketDisconnect:
-        chat_manager.disconnect(websocket)
+        chat_manager.disconnect(websocket, grupo_id)
     except Exception:  # noqa: BLE001 - qualquer falha só encerra esta conexão
-        chat_manager.disconnect(websocket)
+        chat_manager.disconnect(websocket, grupo_id)
     finally:
         db.close()

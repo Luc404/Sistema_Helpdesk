@@ -36,6 +36,8 @@ from app.models import (
     password_reset_token,
     convidado,
     mensagem_chat,
+    contato,
+    grupo_conversa,
 )
 
 # Importa os routers de cada grupo de endpoints.
@@ -49,6 +51,8 @@ from app.routers.ticket_copia_router import router as ticket_copia_router
 from app.routers.convidado_router import router as convidado_router
 from app.routers.ai_router import router as ai_router
 from app.routers.chat_router import router as chat_router
+from app.routers.contato_router import router as contato_router
+from app.routers.grupo_router import router as grupo_router
 from app.routers.ws_router import router as ws_router
 
 # Módulo de dados iniciais (cria a unidade "Matriz" se ela não existir).
@@ -276,6 +280,8 @@ app.include_router(ticket_copia_router)
 app.include_router(convidado_router)
 app.include_router(ai_router)
 app.include_router(chat_router)
+app.include_router(contato_router)
+app.include_router(grupo_router)
 # O websocket não tem prefixo: a rota "/ws/tickets" é declarada no próprio
 # router (app/routers/ws_router.py).
 app.include_router(ws_router)

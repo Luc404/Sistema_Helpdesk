@@ -103,34 +103,61 @@ manager = TicketConnectionManager()
 
 class ChatConnectionManager:
     def __init__(self):
-        self.connections: list[WebSocket] = []
+        self.connections: dict[str, list[WebSocket]] = {}
 
-    async def connect(self, websocket: WebSocket) -> None:
+    def _chave(self, grupo_id: int | None = None) -> str:
+        return f"grupo:{grupo_id}" if grupo_id is not None else "geral"
+
+    async def connect(
+        self,
+        websocket: WebSocket,
+        grupo_id: int | None = None,
+    ) -> None:
         await websocket.accept()
-        self.connections.append(websocket)
+        self.connections.setdefault(self._chave(grupo_id), []).append(websocket)
 
-    def disconnect(self, websocket: WebSocket) -> None:
-        if websocket in self.connections:
-            self.connections.remove(websocket)
+    def disconnect(
+        self,
+        websocket: WebSocket,
+        grupo_id: int | None = None,
+    ) -> None:
+        chave = self._chave(grupo_id)
+        conexoes = self.connections.get(chave, [])
 
-    async def broadcast_mensagem(self, mensagem: dict) -> None:
-        if not self.connections:
+        if websocket in conexoes:
+            conexoes.remove(websocket)
+
+        if not conexoes:
+            self.connections.pop(chave, None)
+
+    async def broadcast_mensagem(
+        self,
+        mensagem: dict,
+        grupo_id: int | None = None,
+    ) -> None:
+        conexoes = list(self.connections.get(self._chave(grupo_id), []))
+
+        if not conexoes:
             return
 
         payload = json.dumps(
-            {"tipo": "mensagem", "mensagem": jsonable_encoder(mensagem)},
+            {
+                "tipo": "mensagem",
+                "grupo_id": grupo_id,
+                "mensagem": jsonable_encoder(mensagem),
+            },
             ensure_ascii=False,
         )
         conexoes_removidas = []
 
-        for conexao in self.connections:
+        for conexao in conexoes:
             try:
                 await conexao.send_text(payload)
             except Exception:  # noqa: BLE001 - conexão caiu (página fechada)
                 conexoes_removidas.append(conexao)
 
         for conexao in conexoes_removidas:
-            self.disconnect(conexao)
+            self.disconnect(conexao, grupo_id)
 
 
 chat_manager = ChatConnectionManager()
