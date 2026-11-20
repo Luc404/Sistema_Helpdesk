@@ -107,10 +107,12 @@ não revelar quais contas existem.
 
 ## O que o assistente virtual faz
 
-O assistente tira dúvidas sobre o uso do HelpDesk: abertura e acompanhamento de
-chamados, status, prioridades, unidades, setores, cópias e redefinição de senha.
-Ele não altera chamados, não define prioridade manualmente e não executa ações.
-Quando a resposta não estiver na base, ele orienta a abrir um chamado.
+O assistente ajuda a resolver dúvidas do dia a dia: como abrir e acompanhar
+chamados, o que fazer quando algo não aparece ou dá erro, como agir quando o
+chamado está parado, como funciona a prioridade e como recuperar o acesso. Ele
+não altera chamados, não define prioridade manualmente e não executa ações.
+Quando a resposta não estiver na base, ele orienta a usar "Conversas" ou abrir
+um chamado.
 
 ## Não consigo acessar minha conta
 
@@ -142,6 +144,52 @@ Não compartilhe senhas, tokens ou dados confidenciais nesse canal.
 O canal principal é a abertura de um chamado em "Novo chamado". Descreva o
 problema, o serviço, a unidade e o impacto para agilizar o atendimento. Para
 alinhar algo rapidamente com a equipe, use também "Conversas" no menu lateral.
+
+## Não consigo abrir um chamado
+
+Confira se você está logado e se o menu "Novo chamado" aparece na sua sidebar.
+O formulário precisa de título, serviço, unidade, tipo de problema (dúvida ou
+defeito) e descrição. Se o serviço ou a unidade não aparecerem na lista, quem
+pode cadastrar é o técnico (serviços) ou o administrador (unidades). Depois de
+enviar, o chamado aparece em "Meus chamados". Se ainda der erro, use "Conversas"
+e informe o que aconteceu; o assistente não envia chamados por você.
+
+## Meu chamado está parado ou demorando
+
+Abra "Meus chamados" e veja o status. "Aberto" significa que está aguardando
+atendimento; "Em andamento" significa que o técnico já está trabalhando. O
+sistema não define prazo automático de resolução e o assistente não consegue
+mover chamados. Se passou tempo sem mudança, use "Conversas" para alinhar com a
+equipe. Para casos críticos, registre no chamado o impacto real e quantas
+pessoas estão afetadas.
+
+## A prioridade está errada
+
+A prioridade aparece nos detalhes do chamado junto com a justificativa. Ela é
+automática: ninguém muda manualmente, nem escrevendo apenas "urgente". A IA
+avalia título, descrição, tipo de problema e serviço. Se o impacto real for
+maior do que o registrado, explique em "Conversas" ou registre uma nova
+solicitação descrevendo o bloqueio, a abrangência e se existe contorno.
+
+## Quem pode mudar o status
+
+O técnico altera o status na fila "Chamados Técnico" ou nos detalhes do chamado:
+Aberto, Em andamento, Concluído ou Cancelado. Usuário comum não altera status;
+apenas acompanha em "Meus chamados". Essa alteração não muda a prioridade.
+
+## Serviço, unidade ou setor não aparece
+
+Serviços são cadastrados pelo técnico na tela "Serviços". Unidades e setores
+são cadastrados pelo administrador no Painel. Se faltar uma opção no formulário
+de chamado ou no convite, peça ao responsável para cadastrar. O cadastro
+público de usuário não cria serviços, unidades nem setores.
+
+## Não vejo o chamado de outra pessoa
+
+Usuário comum enxerga somente os chamados que abriu e aqueles em que foi marcado
+em cópia. Técnicos e administradores veem a fila completa. Se você precisa
+acompanhar um caso de colega, peça para ser incluído em cópia ou procure a
+equipe em "Conversas".
 
 ## Segurança e privacidade
 

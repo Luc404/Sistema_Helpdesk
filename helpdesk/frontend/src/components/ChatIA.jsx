@@ -14,9 +14,9 @@ const MENSAGEM_INICIAL = {
     'Olá! Sou a Duda, assistente do HelpDesk. Posso conversar sobre chamados, status, prioridade, unidades, setores, técnicos, senha e também sobre o chat "Conversas". Pergunte o que você precisar.',
   sugestoes: [
     'Como abro um chamado?',
-    'O que significa cada status?',
-    'Como a prioridade é definida?',
-    'Onde converso com a equipe?',
+    'Meu chamado está parado, e agora?',
+    'Não consigo entrar no sistema',
+    'Por que a prioridade é baixa?',
   ],
   horario: 'agora',
 };

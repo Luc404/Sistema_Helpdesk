@@ -101,6 +101,9 @@ COMO CONVERSAR:
   normal, sem repetir a base de conhecimento.
 - Você pode reescrever, resumir e dar exemplos curtos. A RESPOSTA DE REFERÊNCIA
   é apoio para acertar a regra, não um texto que precisa ser copiado.
+- Resolva a dúvida, não apenas descreva o sistema. Se for procedimento, dê os
+  passos; se o usuário relatar um erro, diga o que conferir primeiro e para
+  quem encaminhar; se faltar um dado, pergunte.
 - Se a informação não estiver nas fontes, diga com naturalidade que não
   encontrou e sugira usar "Conversas" (chat entre funcionários) ou abrir um
   chamado. Não use códigos especiais nem respostas roboticizadas.
@@ -616,6 +619,13 @@ _SINONIMOS = {
     "admin": ("administrador",),
     "login": ("entrar", "acessar", "logar"),
     "acessar": ("login", "entrar", "logar"),
+    "parado": ("travado", "andamento", "demorando"),
+    "demorando": ("parado", "demora", "atraso"),
+    "aparece": ("visivel", "lista", "exibe"),
+    "aparecem": ("visivel", "lista", "exibe"),
+    "erro": ("falha", "problema", "nao funciona"),
+    "inativo": ("desativado", "bloqueado"),
+    "ativar": ("liberar", "reativar"),
 }
 
 
@@ -840,8 +850,6 @@ _INTENCOES_CHAT: tuple[_IntencaoChat, ...] = (
             "recuperar senha",
             "trocar senha",
             "alterar senha",
-            "nao consigo entrar",
-            "nao consigo acessar minha conta",
             "conta bloqueada senha",
         ),
         resposta=(
@@ -857,7 +865,11 @@ _INTENCOES_CHAT: tuple[_IntencaoChat, ...] = (
         nome="token_senha",
         padroes=(
             "nao recebi o email",
+            "nao recebi o e mail",
             "nao chegou o email",
+            "nao chegou o e mail",
+            "email nao chegou",
+            "e mail nao chegou",
             "link expirou",
             "token invalido",
             "token expirou",
@@ -876,10 +888,191 @@ _INTENCOES_CHAT: tuple[_IntencaoChat, ...] = (
         sugestoes=("Como redefinir minha senha?", "Quem posso procurar para ajudar?"),
     ),
     _IntencaoChat(
+        nome="acesso_geral",
+        padroes=(
+            "nao consigo entrar",
+            "nao consigo acessar o sistema",
+            "login nao funciona",
+            "nao consigo logar",
+            "conta inativa",
+            "conta esta inativa",
+            "minha conta esta inativa",
+            "conta desativada",
+            "conta bloqueada",
+            "minha conta foi desativada",
+            "fui bloqueado no sistema",
+            "meu acesso foi bloqueado",
+            "usuario inativo",
+        ),
+        resposta=(
+            "Confira se o e-mail está correto e se a conta está ativa. Mesmo com a "
+            "senha certa, uma conta inativa não entra no sistema — nesse caso, "
+            "procure o administrador para reativar o cadastro. Se o problema for "
+            "senha, use 'Esqueceu a senha?' na tela de login. Nunca envie sua senha "
+            "para ninguém."
+        ),
+        fontes=("Não consigo acessar minha conta", "Segurança e privacidade"),
+        sugestoes=("Como redefinir minha senha?", "Quem é o administrador?"),
+    ),
+    _IntencaoChat(
+        nome="erro_abrir_chamado",
+        padroes=(
+            "nao consigo abrir chamado",
+            "nao consigo criar chamado",
+            "nao consigo enviar chamado",
+            "erro ao abrir chamado",
+            "deu erro ao enviar chamado",
+            "formulario nao envia",
+            "botao novo chamado nao funciona",
+            "novo chamado nao aparece",
+            "nao aparece novo chamado",
+        ),
+        resposta=(
+            "Primeiro confirme que você está logado e que o menu 'Novo chamado' "
+            "aparece para o seu perfil. Preencha título, serviço, unidade, tipo de "
+            "problema e descrição. Se o serviço ou a unidade não aparecer na lista, "
+            "peça ao técnico ou ao administrador para cadastrar. Se o erro "
+            "continuar, use 'Conversas' e informe a mensagem exibida: o assistente "
+            "não envia o chamado por você."
+        ),
+        fontes=(
+            "Como abrir um chamado",
+            "Serviço, unidade ou setor não aparece",
+            "Conversas entre funcionários",
+        ),
+        sugestoes=("Quem cadastra serviços?", "Como acompanho meus chamados?"),
+    ),
+    _IntencaoChat(
+        nome="chamado_parado",
+        padroes=(
+            "meu chamado esta parado",
+            "chamado parado",
+            "chamado demorando",
+            "meu chamado nao anda",
+            "ninguem respondeu meu chamado",
+            "ninguem atendeu",
+            "chamado em aberto muito tempo",
+            "chamado nao sai do lugar",
+            "demora para atender",
+        ),
+        resposta=(
+            "Veja o status em 'Meus chamados': Aberto quer dizer que está aguardando "
+            "atendimento; Em andamento quer dizer que o técnico já está trabalhando. "
+            "O sistema não tem prazo automático e o assistente não move chamados. "
+            "Se nada mudou, use 'Conversas' para falar com a equipe e, se for crítico, "
+            "registre no chamado o impacto e quantas pessoas estão afetadas."
+        ),
+        fontes=(
+            "Meu chamado está parado ou demorando",
+            "Acompanhar meus chamados",
+            "Conversas entre funcionários",
+        ),
+        sugestoes=("O que significa cada status?", "Como a prioridade é definida?"),
+    ),
+    _IntencaoChat(
+        nome="prioridade_errada",
+        padroes=(
+            "prioridade errada",
+            "minha prioridade esta errada",
+            "prioridade do chamado esta errada",
+            "quero mudar a prioridade do meu chamado",
+            "por que minha prioridade e baixa",
+            "por que minha prioridade e media",
+            "prioridade nao mudou",
+            "justificativa da prioridade",
+        ),
+        resposta=(
+            "Abra os detalhes do chamado: a prioridade e a justificativa aparecem "
+            "lá. Ela é automática e não muda manualmente, nem com a palavra 'urgente'. "
+            "A IA usa título, descrição, tipo de problema e serviço. Se o impacto real "
+            "for maior, explique em 'Conversas' ou registre uma nova solicitação com "
+            "o bloqueio, a abrangência e se existe contorno."
+        ),
+        fontes=("A prioridade está errada", "Prioridades", "Acompanhamento e prazos"),
+        sugestoes=("Como a prioridade é definida?", "A palavra urgente basta?"),
+    ),
+    _IntencaoChat(
+        nome="mudar_status",
+        padroes=(
+            "como mudo o status",
+            "quem pode mudar o status",
+            "posso mudar o status",
+            "mudei o status e nao apareceu",
+            "como finalizar chamado",
+            "como finalizo chamado",
+            "finalizo um chamado",
+            "como concluir chamado",
+            "como encerrar chamado",
+            "como cancelar chamado",
+            "como fechar chamado",
+        ),
+        resposta=(
+            "O técnico altera o status na fila 'Chamados Técnico' ou nos detalhes: "
+            "Aberto, Em andamento, Concluído ou Cancelado. Usuário comum não altera "
+            "status; acompanha em 'Meus chamados'. Essa mudança não altera a "
+            "prioridade definida automaticamente."
+        ),
+        fontes=("Quem pode mudar o status", "Status do chamado"),
+        sugestoes=("O que significa cada status?", "O técnico pode mudar a prioridade?"),
+    ),
+    _IntencaoChat(
+        nome="cadastro_nao_aparece",
+        padroes=(
+            "servico nao aparece",
+            "servicos nao aparecem",
+            "unidade nao aparece",
+            "setor nao aparece",
+            "quem cadastra servico",
+            "quem cadastra unidade",
+            "quem cadastra setor",
+            "falta servico na lista",
+            "falta unidade na lista",
+        ),
+        resposta=(
+            "Serviços são cadastrados pelo técnico na tela 'Serviços'. Unidades e "
+            "setores são cadastrados pelo administrador no Painel. Se faltar uma "
+            "opção no formulário de chamado ou no convite, peça ao responsável. O "
+            "cadastro público de usuário não cria serviços, unidades nem setores."
+        ),
+        fontes=("Serviço, unidade ou setor não aparece", "Serviços", "Administradores"),
+        sugestoes=("Como abro um chamado?", "O que faz o administrador?"),
+    ),
+    _IntencaoChat(
+        nome="acesso_copia",
+        padroes=(
+            "nao vejo chamado de outro usuario",
+            "nao vejo chamado do colega",
+            "chamado do colega",
+            "chamado de colega",
+            "chamado de outra pessoa",
+            "por que nao vejo esse chamado",
+            "so vejo meus chamados",
+            "como ver chamado de colega",
+            "usuario comum ve chamados",
+            "acesso a chamados de outras pessoas",
+        ),
+        resposta=(
+            "Usuário comum vê apenas os chamados que abriu e os que estão em cópia. "
+            "Técnicos e administradores enxergam a fila completa. Se você precisa "
+            "acompanhar um caso, peça para ser marcado em cópia ou converse com a "
+            "equipe em 'Conversas'."
+        ),
+        fontes=(
+            "Não vejo o chamado de outra pessoa",
+            "Acompanhar meus chamados",
+            "Usuários em cópia",
+        ),
+        sugestoes=("Como funciona a cópia?", "Como o técnico atende?"),
+    ),
+    _IntencaoChat(
         nome="senha_seguranca",
         padroes=(
             "enviar minha senha",
             "posso mandar a senha",
+            "posso mandar minha senha",
+            "mandar senha",
+            "passar senha",
+            "informar senha",
             "mostrar minha senha",
             "compartilhar senha",
             "token seguro",
@@ -912,6 +1105,27 @@ _INTENCOES_CHAT: tuple[_IntencaoChat, ...] = (
         ),
         fontes=("Técnicos e fila de atendimento",),
         sugestoes=("Como a prioridade é definida?", "Como sou atribuído a uma área?"),
+    ),
+    _IntencaoChat(
+        nome="tornar_tecnico",
+        padroes=(
+            "como ser tecnico",
+            "como viro tecnico",
+            "como faco para ser tecnico",
+            "como faço para ser técnico",
+            "quem pode ser tecnico",
+            "pedir para ser tecnico",
+            "solicitar perfil tecnico",
+        ),
+        resposta=(
+            "O perfil é definido pelo administrador no convite: ele informa o "
+            "e-mail, escolhe Técnico e já define unidade, setor e área de atuação. "
+            "O cadastro público não permite escolher o papel. Se você precisa atuar "
+            "como técnico, peça ao administrador para criar ou ajustar seu convite; "
+            "se o convite já foi usado, peça a ele para conferir seu cadastro."
+        ),
+        fontes=("Administradores", "Técnicos e fila de atendimento"),
+        sugestoes=("Como sou atribuído a uma área?", "O que faz o administrador?"),
     ),
     _IntencaoChat(
         nome="atribuicao_tecnico",
@@ -1174,11 +1388,10 @@ def _dividir_secoes(base: str) -> list[tuple[str, str]]:
     return secoes
 
 
-def _selecionar_trechos(
+def _pontuar_secoes(
     pergunta: str,
-    limite: int = 3,
     texto_extra: str = "",
-) -> list[tuple[str, str]]:
+) -> list[tuple[int, str, str]]:
     base = carregar_base_conhecimento()
 
     if not base:
@@ -1209,10 +1422,17 @@ def _selecionar_trechos(
         pontuadas.append((pontos, titulo, texto))
 
     pontuadas.sort(key=lambda item: item[0], reverse=True)
+    return pontuadas
 
+
+def _selecionar_trechos(
+    pergunta: str,
+    limite: int = 3,
+    texto_extra: str = "",
+) -> list[tuple[str, str]]:
     return [
         (titulo, texto)
-        for pontos, titulo, texto in pontuadas
+        for pontos, titulo, texto in _pontuar_secoes(pergunta, texto_extra)
         if pontos > 0
     ][:limite]
 
@@ -1319,6 +1539,71 @@ def _contexto_para_busca(
             break
 
     return " ".join(partes)
+
+
+def _compor_pergunta_com_historico(
+    pergunta: str,
+    historico: Optional[list[dict]],
+) -> str:
+    anteriores: list[str] = []
+
+    for item in reversed(historico or []):
+        if item.get("papel") != "user":
+            continue
+
+        conteudo = str(item.get("conteudo", "")).strip()
+        if conteudo and _normalizar(conteudo) != _normalizar(pergunta):
+            anteriores.append(conteudo[:250])
+
+        if len(anteriores) == 2:
+            break
+
+    if not anteriores:
+        return pergunta
+
+    return " ".join([pergunta, *list(reversed(anteriores))])
+
+
+def _resumir_texto(texto: str, limite: int = 520) -> str:
+    limpo = " ".join((texto or "").split())
+
+    if len(limpo) <= limite:
+        return limpo
+
+    corte = limpo[:limite].rsplit(" ", 1)[0]
+    return corte.rstrip(".,;:") + "."
+
+
+def _responder_por_secoes(
+    pontuadas: list[tuple[int, str, str]],
+) -> Optional[RespostaChat]:
+    relevantes = [(pontos, titulo, texto) for pontos, titulo, texto in pontuadas if pontos > 0]
+
+    if not relevantes:
+        return None
+
+    fontes: list[str] = []
+    partes: list[str] = []
+
+    for _, titulo, texto in relevantes[:2]:
+        fontes.append(titulo)
+        partes.append(f"{titulo}: {_resumir_texto(texto)}")
+
+    resposta = " ".join(partes)
+
+    if len(resposta) < 900:
+        resposta += " Se não era isso, me diga o que aconteceu que eu te ajudo a resolver."
+
+    return RespostaChat(
+        resposta=resposta,
+        modelo="base-conhecimento",
+        fontes=fontes,
+        sugestoes=(
+            "Como abro um chamado?",
+            "Meu chamado está parado, e agora?",
+            "Onde converso com a equipe?",
+        ),
+    )
 
 
 def _termos_consulta(texto: str) -> set[str]:
@@ -1549,8 +1834,8 @@ def _resposta_sem_intencao() -> RespostaChat:
         fontes=[],
         sugestoes=(
             "Como abro um chamado?",
-            "O que significa cada status?",
-            "Onde converso com a equipe?",
+            "Meu chamado está parado, e agora?",
+            "Não consigo entrar no sistema",
         ),
     )
 
@@ -1559,23 +1844,21 @@ def _resposta_chat_por_regras(
     pergunta: str,
     texto_extra: str = "",
     contexto_chamado: Optional[dict] = None,
+    historico: Optional[list[dict]] = None,
 ) -> RespostaChat:
-    intencao, pontuacao, resposta_contextual = _resolver_intencao(pergunta, contexto_chamado)
+    if contexto_chamado and _contexto_solicitado(_normalizar(pergunta)):
+        resposta_contextual = _resposta_contextual_chamado(pergunta, contexto_chamado)
+        if resposta_contextual is not None:
+            return resposta_contextual
 
-    if resposta_contextual is not None:
-        return resposta_contextual
+    pergunta_busca = _compor_pergunta_com_historico(pergunta, historico)
+    intencao, pontuacao, _ = _resolver_intencao(pergunta_busca, None)
 
     if intencao is not None and pontuacao >= 16:
         return _responder_intencao(intencao)
 
-    trechos = _selecionar_trechos(pergunta, limite=2, texto_extra=texto_extra)
-    resposta = _resposta_sem_intencao()
-
-    if trechos:
-        resposta.fontes = [titulo for titulo, _ in trechos]
-        resposta.modelo = "base-conhecimento"
-
-    return resposta
+    pontuadas = _pontuar_secoes(pergunta_busca, texto_extra)
+    return _responder_por_secoes(pontuadas) or _resposta_sem_intencao()
 
 
 async def responder_chat(
@@ -1597,7 +1880,7 @@ async def responder_chat(
         resposta_social = _resposta_social(pergunta)
         if resposta_social is not None:
             return resposta_social
-        return _resposta_chat_por_regras(pergunta, texto_extra, contexto_chamado)
+        return _resposta_chat_por_regras(pergunta, texto_extra, contexto_chamado, historico)
 
     if resposta_contextual is not None:
         return resposta_contextual
@@ -1650,7 +1933,7 @@ async def responder_chat(
         )
 
         if conteudo_invalido:
-            return _resposta_chat_por_regras(pergunta, texto_extra, contexto_chamado)
+            return _resposta_chat_por_regras(pergunta, texto_extra, contexto_chamado, historico)
 
         return RespostaChat(
             resposta=conteudo,
@@ -1664,4 +1947,4 @@ async def responder_chat(
         )
     except Exception as erro:  # noqa: BLE001 - chat deve degradar com elegância
         print(f"[ai] Falha no chat: {type(erro).__name__}: {erro}")
-        return _resposta_chat_por_regras(pergunta, texto_extra, contexto_chamado)
+        return _resposta_chat_por_regras(pergunta, texto_extra, contexto_chamado, historico)
