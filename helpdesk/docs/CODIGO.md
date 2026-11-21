@@ -12,8 +12,9 @@ O projeto é dividido em duas aplicações:
 - `frontend/`: aplicação React consumida pelo navegador.
 
 A comunicação acontece por HTTP/JSON, com autenticação JWT no header
-`Authorization: Bearer <token>`. O administrador também recebe atualizações em
-tempo real por WebSocket.
+`Authorization: Bearer <token>`. Há também login Google via OAuth 2.0/PKCE e
+dois canais WebSocket: `/ws/tickets` para o painel administrativo e `/ws/chat`
+para a sala geral e as conversas em grupo.
 
 ```text
 React (services/)
@@ -28,7 +29,11 @@ Services (regras de negócio)
 Banco de dados
 
 Services de IA ──> provedor compatível com OpenAI
-              └─> fallback local (regras/base de conhecimento)
+               └─> fallback local (regras/base de conhecimento)
+
+OAuth Google ──> /auth/google/login → /auth/google/callback → JWT
+SMTP ────────> e-mail de redefinição de senha
+WebSocket ───> /ws/tickets (admin) e /ws/chat (geral/grupos)
 ```
 
 ## 2. Backend
@@ -37,11 +42,14 @@ Services de IA ──> provedor compatível com OpenAI
 
 A ordem de inicialização é importante:
 
-1. Importa o `engine`, a `Base` e todos os models.
+1. Importa o `engine`, a `Base` e todos os models, incluindo `mensagem_chat`,
+   `contato`, `grupo_conversa`, `grupo_participantes` e `grupo_mensagens`.
 2. Executa `Base.metadata.create_all()`, que cria tabelas que ainda não existem.
 3. Executa migrações leves:
-   - `garantir_coluna_setor`: adiciona `users.setor_id` em bancos antigos.
-   - `garantir_colunas_prioridade_ia`: adiciona as colunas de auditoria da IA.
+   - `garantir_coluna_setor`: adiciona `users.setor_id` em bancos antigos;
+   - lotação/área de atuação em `users` e `convidados`;
+   - `users.google_sub` e seu índice único;
+   - `garantir_colunas_prioridade_ia`: auditoria da IA em `tickets`;
    - `garantir_role_admin`: adiciona `ADMIN` ao enum `user_role` no PostgreSQL.
 4. Executa o seed idempotente (`app/seed.py`).
 5. Cria a aplicação FastAPI, configura CORS e registra os routers.
@@ -60,8 +68,14 @@ Grupos de configuração:
 
 - Autenticação: `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`.
 - Banco: `DATABASE_URL`.
-- Recuperação de senha: `PASSWORD_RESET_EXPIRE_MINUTES`, `FRONTEND_URL`.
+- Recuperação de senha: `PASSWORD_RESET_EXPIRE_MINUTES`,
+  `SENHA_MINIMO_CARACTERES`, `FRONTEND_URL`.
 - Administrador temporário: `MASTER_KEY`, `ADMIN_EMAIL`.
+- Google OAuth: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
+  `GOOGLE_REDIRECT_URI`, `GOOGLE_ALLOWED_DOMAIN`,
+  `GOOGLE_OAUTH_COOKIE_SECURE`.
+- SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`,
+  `SMTP_USE_TLS`, `SMTP_USE_SSL`.
 - IA: `AI_ENABLED`, `AI_API_KEY`, `AI_BASE_URL`, modelos, timeout, tokens e
   limites do chat.
 
@@ -85,6 +99,12 @@ Cada model representa uma tabela.
 - `ticket_copia.py`: usuários em cópia de um chamado.
 - `password_reset_token.py`: tokens de recuperação de senha.
 - `convidado.py`: convites de cadastro.
+- `mensagem_chat.py`: mensagens persistidas da sala geral.
+- `contato.py`: lista de contatos por usuário.
+- `grupo_conversa.py`: `GrupoConversa`, `GrupoParticipante` e
+  `GrupoMensagem` para conversas em grupo.
+
+`User` também possui `google_sub` para vincular contas autenticadas pelo Google.
 
 O model `Ticket` tem duas relações com `User` (`cliente` e `tecnico`). Por isso
 as consultas que fazem JOIN com usuários precisam usar `aliased(User)` para
@@ -93,7 +113,7 @@ evitar ambiguidade.
 Campos de auditoria da prioridade em `Ticket`:
 
 - `prioridade`: valor final (`BAIXA`, `MEDIA`, `ALTA`).
-- `prioridade_ia`: indica se a IA participou da decisão (`IA` ou `HIBRIDA`).
+- `prioridade_ia`: booleano que indica se a IA participou da decisão.
 - `prioridade_confianca`: confiança entre 0 e 1.
 - `prioridade_justificativa`: explicação curta.
 - `prioridade_origem`: `IA`, `HIBRIDA`, `REGRA` ou `MANUAL`.
@@ -109,8 +129,8 @@ Os schemas Pydantic validam a entrada e definem a saída da API.
 - Os demais schemas seguem o mesmo padrão por entidade.
 
 `TicketCreate` **não possui** o campo `prioridade`. A prioridade é decidida no
-backend. `TicketUpdate` também não possui: o técnico altera apenas status,
-técnico e conteúdo.
+backend. `TicketUpdate` também não possui; os campos editáveis são título,
+descrição, status, técnico, serviço, unidade e tipo de problema.
 
 `TicketDetalheResponse` é usado por `GET /tickets/detalhes` e devolve nomes já
 resolvidos (`cliente_nome`, `servico_nome`, `unidade_nome`, `tecnico_nome`),
@@ -171,16 +191,32 @@ O formato de prioridade esperado do modelo é:
 Nunca confie no texto bruto do modelo: o backend valida o enum, converte a
 confiança e corta a justificativa.
 
+#### Outros services relevantes
+
+- `google_auth_service.py`: monta a URL de autorização, gera/valida `state` e
+  PKCE, verifica `email_verified`, aplica `GOOGLE_ALLOWED_DOMAIN` e vincula o
+  `google_sub` ao usuário.
+- `password_reset_token_service.py`: gera token, monta o link com
+  `FRONTEND_URL`, envia por e-mail e valida expiração/uso único.
+- `email_service.py`: monta o HTML do e-mail e envia via SMTP; sem configuração
+  válida, hoje apenas imprime o link no log (ver relatório de pendências).
+- `chat_service.py`, `grupo_service.py` e `contato_service.py`: persistência e
+  regras da sala geral, dos grupos e da lista de contatos.
+- `websocket_manager.py`: mantém conexões por chave `geral` ou `grupo:<id>` e
+  faz broadcast separado por sala.
+
 ### 2.7. Routers: `backend/app/routers/`
 
 Cada arquivo agrupa endpoints de um recurso.
 
-- `auth_router.py`: cadastro, login, chave mestre, recuperação de senha.
+- `auth_router.py`: cadastro, login, chave mestre, Google OAuth, recuperação e
+  validação de token de reset.
 - `ticket_router.py`: CRUD de chamados.
 - `ai_router.py`: status da IA e chat.
+- `chat_router.py`, `contato_router.py`, `grupo_router.py`: conversas internas.
 - `user_router.py`, `servico_router.py`, `unidade_router.py`,
   `setor_router.py`, `ticket_copia_router.py`, `convidado_router.py`.
-- `ws_router.py`: WebSocket de acompanhamento.
+- `ws_router.py`: WebSockets `/ws/tickets` e `/ws/chat`.
 
 A rota `POST /tickets/` faz o seguinte:
 
@@ -201,7 +237,14 @@ A rota `POST /ai/chat`:
 - `dependencies.py`: `get_current_user` lê o JWT e valida o usuário ativo;
   `require_roles` restringe rotas por papel.
 - `security.py`: hash de senha e criação/decodificação de JWT.
-- `websocket_manager.py`: mantém as conexões e envia atualizações.
+- `google_auth_service.py`: OAuth com `state`, PKCE S256, cookie assinado com
+  `SECRET_KEY` e allowlist opcional de domínio.
+- `ws_router.py`: `/ws/tickets` é exclusivo de `ADMIN`; `/ws/chat` aceita
+  qualquer usuário ativo e valida participação quando `grupo_id` é informado.
+- `websocket_manager.py`: mantém as conexões por sala e envia atualizações.
+
+O relatório `docs/RELATORIO_PENDENCIAS.md` lista os pontos de segurança que
+ainda precisam ser corrigidos antes de produção.
 
 ### 2.9. Seed: `backend/app/seed.py`
 
@@ -281,12 +324,13 @@ O histórico enviado pelo frontend é limitado no backend:
 ### 5.1. Estrutura
 
 - `src/pages/`: telas por perfil (`Home`, `CriarChamado`, `ChamadosTecnico`,
-  `MeusChamdadosUsuario`, `AdminHome`, `ServicosTecnico`, `Sobre`, login etc.).
-- `src/components/`: componentes reutilizáveis, incluindo `Modal`,
-  `DetalhesChamado` e `ChatIA`.
-- `src/services/`: toda comunicação HTTP. Nenhuma página deve chamar axios
-  diretamente.
-- `src/hooks/`: `useRequisicao` para carregamento e `useChamadosTempoReal`.
+  `MeusChamdadosUsuario`, `AdminHome`, `ServicosTecnico`, `Sobre`, login,
+  `GoogleCallback`, `ChatFuncionarios` etc.).
+- `src/components/`: `Modal`, `DetalhesChamado`, `ChatIA`, `GoogleLogo` e
+  formulários de gestão.
+- `src/services/`: toda comunicação HTTP (`api.ts`, `authService.ts`,
+  `chatService.ts`, `chamadoService.ts`, `iaService.ts` etc.).
+- `src/hooks/`: `useRequisicao` e `useChamadosTempoReal`.
 - `src/context/`: autenticação e rotas iniciais por perfil.
 - `src/constants/labels.js`: rótulos, cores, formatação de data e utilitários.
 
@@ -316,7 +360,28 @@ layout e é compartilhado pelo botão flutuante e pela ilustração da sidebar. 
 - usa `white-space: pre-wrap` e nunca `dangerouslySetInnerHTML`;
 - usa `z-index` abaixo do modal do Bootstrap.
 
-### 5.4. Prioridade no frontend
+### 5.4. Conversas internas
+
+`frontend/src/pages/ChatFuncionarios.jsx` usa `SidebarLayout` e separa três
+áreas roláveis independentes:
+
+- grupos (`overflow-y: auto`, `flex: 1 1 45%`);
+- contatos (`overflow-y: auto`, `flex: 1 1 55%`);
+- mensagens da conversa (`flex-grow-1 overflow-auto`).
+
+Todas usam `min-height: 0` e `overscroll-behavior: contain` para que o scroll
+não propague para a página. A tela oferece sala geral, grupos, criação de
+grupo por e-mails/contatos, adição e remoção de contato, participantes, sair
+do grupo e o botão “Sair das conversas”.
+
+`frontend/src/services/chatService.ts` centraliza REST e WebSocket. A URL do
+WebSocket é derivada de `VITE_API_URL`, convertendo `http` em `ws` e `https`
+em `wss`, e aceita o parâmetro opcional `grupo_id`.
+
+Diferente do Chat IA, as mensagens aqui são persistidas no backend em
+`mensagens_chat` e `grupo_mensagens`.
+
+### 5.5. Prioridade no frontend
 
 - O formulário de novo chamado não tem campo de prioridade.
 - `DetalhesChamado` exibe badge, origem, confiança e justificativa.
@@ -327,12 +392,13 @@ layout e é compartilhado pelo botão flutuante e pela ilustração da sidebar. 
 
 ```text
 users
-  id, nome, email, senha, status, role, unidade_id, setor_id
+  id, nome, email, senha, status, role, unidade_id, setor_id,
+  area_atuacao, google_sub
 
 tickets
   id, titulo, descricao, status, prioridade, tipo_problema,
   cliente_id, tecnico_id, servico_id, unidade_id,
-  prioridade_ia, prioridade_confianca, prioridade_justificativa,
+  prioridade_ia (bool), prioridade_confianca, prioridade_justificativa,
   prioridade_origem, prioridade_classificada_em,
   data_criacao, data_atualizacao
 
@@ -344,6 +410,24 @@ servicos, unidades, setores
 
 password_reset_tokens
   id, user_id, token, expira_em, ...
+
+convidados
+  id, email, role, unidade_id, setor_id, area_atuacao, ...
+
+mensagens_chat
+  id, autor_id, conteudo, data_envio
+
+contatos
+  id, user_id, contato_id, apelido, data_criacao
+
+grupos_conversa
+  id, nome, descricao, criador_id, data_criacao
+
+grupo_participantes
+  id, grupo_id, user_id, data_entrada
+
+grupo_mensagens
+  id, grupo_id, autor_id, conteudo, data_envio
 ```
 
 ## 7. Convenções do projeto
@@ -385,16 +469,21 @@ password_reset_tokens
 ## 9. Validação
 
 ```bash
-# Frontend
+# Frontend (raiz)
+npm ci
 npm run lint
 npm run build
 
 # Backend
 cd backend
 source venv/bin/activate
-python -m compileall app
+python -m pip check
+PYTHONDONTWRITEBYTECODE=1 python -m compileall -q app
 uvicorn app.main:app --reload
 ```
+
+Checklist completo, comandos de integração e pendências:
+`docs/RELATORIO_PENDENCIAS.md`.
 
 Testes manuais recomendados no Swagger:
 
@@ -407,8 +496,13 @@ Testes manuais recomendados no Swagger:
 ## 10. Limitações conhecidas
 
 - Não há suíte automatizada de testes no repositório.
-- O rate limit do chat é em memória e não é compartilhado entre múltiplos
+- O rate limit do chat IA é em memória e não é compartilhado entre múltiplos
   workers.
-- O histórico do chat não é persistido; recarregar a página limpa a conversa.
+- O histórico do **Chat IA** não é persistido; recarregar a página limpa a
+  conversa. As **Conversas internas** são persistidas em banco.
+- Conexões WebSocket também vivem no processo; use Redis/pub-sub ou sticky
+  sessions em deploy com múltiplos workers.
 - A busca na base de conhecimento é por palavras, não por embeddings.
-- O fluxo de chave mestre do administrador é temporário.
+- O fluxo de chave mestre do administrador é temporário e deve ser removido.
+- Google OAuth e envio de e-mail dependem de credenciais ainda não preenchidas
+  em `backend/.env`.

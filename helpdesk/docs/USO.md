@@ -1,7 +1,10 @@
 # Guia de instalação e uso
 
-Este guia explica como preparar o ambiente, configurar o banco e a IA, rodar o
-HelpDesk The Robbins e usar as funcionalidades no dia a dia.
+Este guia explica como preparar o ambiente, configurar banco, IA, Google OAuth
+e SMTP, rodar o HelpDesk The Robbins e usar as funcionalidades no dia a dia.
+
+O relatório completo de pendências e preenchimento de credenciais está em
+`docs/RELATORIO_PENDENCIAS.md`.
 
 ## 1. Pré-requisitos
 
@@ -9,6 +12,9 @@ HelpDesk The Robbins e usar as funcionalidades no dia a dia.
 - Node.js 20 ou superior e npm.
 - PostgreSQL (recomendado) ou SQLite para desenvolvimento.
 - Uma chave de um provedor de IA compatível com a API da OpenAI (opcional).
+- Credencial OAuth de um projeto no Google Cloud, se quiser login com Google.
+- Conta de e-mail com senha de app ou credencial SMTP, se quiser enviar links
+  de redefinição por e-mail.
 
 Sem chave de IA o sistema funciona em modo de fallback:
 
@@ -39,14 +45,42 @@ SECRET_KEY=troque-por-uma-chave-aleatoria
 ALGORITHM=HS256
 ACCESS_TOKEN_EXPIRE_MINUTES=60
 
-# PostgreSQL
-DATABASE_URL=postgresql+psycopg2://usuario:senha@host:5432/helpdesk
+# PostgreSQL (produção)
+DATABASE_URL=postgresql+psycopg2://usuario:senha@host:5432/helpdesk?sslmode=require
 
-# Ou SQLite local
+# Ou SQLite local (desenvolvimento)
 # DATABASE_URL=sqlite:///./helpdesk.db
 
+PASSWORD_RESET_EXPIRE_MINUTES=120
+SENHA_MINIMO_CARACTERES=6
+
+# URL pública do frontend, usada no link de redefinição e no retorno OAuth
 FRONTEND_URL=http://localhost:5173
+
+# Seed/admin (fluxo temporário — trocar em produção)
+MASTER_KEY=<CHAVE_ALEATORIA>
+ADMIN_EMAIL=admin@empresa.com
+
+# Google OAuth (opcional)
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+GOOGLE_REDIRECT_URI=http://127.0.0.1:8000/auth/google/callback
+GOOGLE_ALLOWED_DOMAIN=empresa.com
+GOOGLE_OAUTH_COOKIE_SECURE=False
+
+# SMTP para envio de e-mail de recuperação
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=
+SMTP_PASSWORD=
+SMTP_FROM=
+SMTP_USE_TLS=True
+SMTP_USE_SSL=False
 ```
+
+> Atenção: `VITE_API_URL` pertence ao `.env` da raiz, usado pelo Vite. Ele foi
+> removido do `backend/.env.example` porque o `pydantic-settings` rejeita chaves
+> extras e a API deixa de subir.
 
 Para gerar uma `SECRET_KEY` segura:
 
@@ -54,7 +88,7 @@ Para gerar uma `SECRET_KEY` segura:
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-## 3. Configuração da IA
+## 3. Configuração de IA, Google e e-mail
 
 As variáveis de IA ficam em `backend/.env`.
 
@@ -62,11 +96,11 @@ As variáveis de IA ficam em `backend/.env`.
 AI_ENABLED=True
 AI_API_KEY=sua-chave
 AI_BASE_URL=https://api.groq.com/openai/v1
-AI_MODEL_PRIORIDADE=llama-3.1-8b-instant
-AI_MODEL_CHAT=llama-3.3-70b-versatile
-AI_TIMEOUT_SECONDS=8
+AI_MODEL_PRIORIDADE=openai/gpt-oss-20b
+AI_MODEL_CHAT=openai/gpt-oss-20b
+AI_TIMEOUT_SECONDS=12
 AI_MAX_TOKENS_PRIORIDADE=200
-AI_MAX_TOKENS_CHAT=800
+AI_MAX_TOKENS_CHAT=600
 AI_TEMPERATURE=0.1
 AI_CHAT_MAX_HISTORICO=10
 AI_CHAT_MAX_CARACTERES=2000
@@ -87,6 +121,10 @@ Exemplos de `AI_BASE_URL`:
 
 Ajuste também o nome dos modelos conforme o provedor escolhido. A chave é
 obtida no painel do próprio provedor.
+
+Deixe `AI_API_KEY=` vazia para operar em modo de fallback. O placeholder antigo
+foi removido do `.env.example`; se ele ainda existir no seu arquivo, apague-o
+para não ativar chamadas reais por engano.
 
 ### Ollama local
 
@@ -109,6 +147,64 @@ Com o backend rodando, faça login e acesse `GET /ai/status` no Swagger. O campo
 `ia_configurada` indica se há chave e IA habilitada. No chat, o selo
 “modo básico” aparece quando a IA generativa não está configurada.
 
+### 3.1. Configurando o login com Google
+
+1. No Google Cloud Console, crie/selecione um projeto.
+2. Configure a tela de consentimento OAuth.
+3. Crie uma credencial **ID do cliente OAuth → Aplicativo Web**.
+4. Autorize as origens:
+   - `http://localhost:5173`;
+   - `http://127.0.0.1:5173`;
+   - a URL pública do frontend em produção.
+5. Autorize os URIs de redirecionamento:
+   - `http://127.0.0.1:8000/auth/google/callback` no desenvolvimento;
+   - `https://<DOMINIO_DA_API>/auth/google/callback` em produção.
+6. Preencha no `backend/.env`:
+
+```env
+FRONTEND_URL=http://localhost:5173
+GOOGLE_CLIENT_ID=<CLIENT_ID>
+GOOGLE_CLIENT_SECRET=<CLIENT_SECRET>
+GOOGLE_REDIRECT_URI=http://127.0.0.1:8000/auth/google/callback
+GOOGLE_ALLOWED_DOMAIN=empresa.com
+GOOGLE_OAUTH_COOKIE_SECURE=False
+```
+
+Em HTTPS, use `GOOGLE_OAUTH_COOKIE_SECURE=True` e a URL pública de
+`GOOGLE_REDIRECT_URI`. `GOOGLE_ALLOWED_DOMAIN` pode ficar vazio para aceitar
+qualquer conta Google.
+
+Validação:
+
+```bash
+curl -sS http://127.0.0.1:8000/auth/google/status
+```
+
+O campo `disponivel` deve ser `true`. O fluxo usa `state` e PKCE S256.
+
+### 3.2. Configurando o e-mail de recuperação
+
+Para Gmail, ative a verificação em duas etapas e gere uma **senha de app**.
+Use essa senha de app, nunca a senha normal da conta.
+
+```env
+FRONTEND_URL=http://localhost:5173
+SMTP_HOST=smtp.gmail.com
+SMTP_PORT=587
+SMTP_USER=<EMAIL_REMETENTE>
+SMTP_PASSWORD=<SENHA_DE_APP>
+SMTP_FROM=<REMETENTE>
+SMTP_USE_TLS=True
+SMTP_USE_SSL=False
+```
+
+Para provedores com SSL na porta 465, use `SMTP_PORT=465`,
+`SMTP_USE_TLS=False` e `SMTP_USE_SSL=True`.
+
+Sem SMTP configurado, o código atual imprime o link com o token no log do
+backend. Isso serve apenas para desenvolvimento local; em produção, a
+recomendação é falhar com `503` e nunca logar o token.
+
 ## 4. Instalação do frontend
 
 Na raiz do projeto:
@@ -117,14 +213,21 @@ Na raiz do projeto:
 npm install
 ```
 
-Crie ou ajuste o `.env` da raiz:
+Existe um template versionado `.env.example` na raiz. Copie-o se necessário:
+
+```bash
+cp .env.example .env
+```
+
+Ajuste o `.env` da raiz:
 
 ```env
 VITE_API_URL=http://127.0.0.1:8000
 ```
 
 Importante: o frontend lê o `.env` da raiz. O `backend/.env` é usado apenas pelo
-FastAPI.
+FastAPI. Depois de alterar `VITE_API_URL`, reinicie `npm run dev` ou gere o
+build novamente.
 
 ## 5. Executando o sistema
 
@@ -157,12 +260,19 @@ npm run dev
 O seed cria um administrador fixo:
 
 - E-mail: valor de `ADMIN_EMAIL` (padrão `admin@helpdesk.com`).
-- Senha: valor de `MASTER_KEY` (padrão `40028922`).
+- Senha: valor definido em `MASTER_KEY` no `backend/.env` — não use o padrão
+  do código.
 
 Também existe o botão de “Chave mestre” na tela de login. Ele autentica a conta
 administrativa usando a `MASTER_KEY`.
 
-Em produção, troque a `MASTER_KEY` e a senha do administrador.
+Se `GOOGLE_*` estiver configurado, o botão “Entrar com Google” aparece no login
+e no cadastro. A tela “Esqueceu a senha” envia somente e-mail e não mostra o
+botão do Google.
+
+Em produção, troque a `MASTER_KEY`, a senha do administrador e a `SECRET_KEY`.
+O fluxo de chave mestre é temporário e deve ser removido após o primeiro
+acesso oficial.
 
 ## 7. Perfis e o que cada um faz
 
@@ -184,6 +294,11 @@ Em produção, troque a `MASTER_KEY` e a senha do administrador.
 - Acompanha os chamados em tempo real no painel.
 - Gerencia unidades, setores e usuários.
 - Pode usar o painel WebSocket.
+- Cria convites definindo unidade, setor e área de atuação do técnico.
+
+Todos os perfis autenticados podem usar **Conversas**: sala geral, grupos,
+contatos e mensagens persistidas. O botão “Sair das conversas” retorna para a
+tela inicial do perfil.
 
 ## 8. Abrindo um chamado
 
@@ -271,16 +386,62 @@ Limitações:
 - o histórico fica apenas na tela e é perdido ao recarregar;
 - há limite de mensagens por hora por usuário.
 
+## 10.1. Conversas internas
+
+Aba “Conversas” fica no menu lateral. A tela tem três áreas com scroll
+independente: grupos, contatos e mensagens. Isso permite rolar a lista de
+contatos ou de grupos sem arrastar o corpo da conversa, e vice-versa.
+
+### Sala geral
+
+- Clique em “Sala geral” para conversar com todos os usuários autenticados.
+- As mensagens são persistidas no banco e carregadas ao entrar.
+
+### Grupos
+
+- Use “Criar novo grupo” para informar nome, descrição opcional e e-mails
+  separados por vírgula.
+- Também é possível marcar contatos da lista abaixo do formulário.
+- Clique em um grupo na lateral para abrir a conversa.
+- No cabeçalho é possível ver participantes, adicionar participante por e-mail
+  e sair do grupo.
+- Ao sair, a tela volta para a sala geral.
+
+### Contatos
+
+- Digite o e-mail de outro usuário e clique no ícone de adicionar.
+- Cada contato pode ser selecionado para entrar em um novo grupo ou removido.
+- Somente usuários já cadastrados podem ser adicionados como contato.
+- Não é possível adicionar a si mesmo.
+
+### WebSocket
+
+A conversa usa `/ws/chat`. Para grupos, a conexão inclui `grupo_id` e o backend
+valida participação. Indicador “ao vivo” significa que o WebSocket está
+conectado; “reconectando” indica queda temporária.
+
+Ao trocar de grupo, a tela reconecta ao canal correto e recarrega o histórico.
+As mensagens daqui são diferentes do Chat IA: aqui há persistência no banco.
+
 ## 11. Recuperação de senha
 
 1. Na tela de login, clique em “Esqueceu a senha?”.
 2. Informe seu e-mail.
-3. O sistema gera um token de redefinição.
-4. Acesse a tela de redefinição com o token.
-5. Cadastre uma nova senha com pelo menos 6 caracteres.
+3. O backend gera um token e envia um link por e-mail via SMTP.
+4. Abra o link recebido; ele leva a `/redefinir-senha?token=...`.
+5. Cadastre uma nova senha com no mínimo `SENHA_MINIMO_CARACTERES`.
 
-O tempo de validade do token é configurado em
-`PASSWORD_RESET_EXPIRE_MINUTES` (padrão 120 minutos).
+A resposta da API é neutra tanto para e-mail existente quanto inexistente, para
+não revelar quais contas estão cadastradas. O token nunca é devolvido no corpo
+da resposta.
+
+O tempo de validade é configurado em `PASSWORD_RESET_EXPIRE_MINUTES` (padrão
+120 minutos). O link usa `FRONTEND_URL`, portanto configure essa variável com a
+URL pública do frontend em produção.
+
+> Em desenvolvimento sem SMTP, o código atual imprime o link no console do
+> backend. Não use esse comportamento em produção: configure SMTP e evite
+> expor tokens em logs.
 
 ## 12. Usando a API diretamente
 
@@ -289,7 +450,7 @@ O tempo de validade do token é configurado em
 ```bash
 curl -X POST http://127.0.0.1:8000/auth/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"admin@helpdesk.com","senha":"40028922"}'
+  -d '{"email":"admin@empresa.com","senha":"SUA_SENHA"}'
 ```
 
 Guarde o `access_token` retornado.
@@ -331,18 +492,43 @@ Para incluir o contexto de um chamado autorizado:
 }
 ```
 
+### Conversas e integrações
+
+```bash
+curl -sS http://127.0.0.1:8000/auth/google/status
+
+curl -sS -H "Authorization: Bearer $TOKEN" \
+  http://127.0.0.1:8000/chat/mensagens
+
+curl -sS -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -X POST http://127.0.0.1:8000/chat/grupos \
+  -d '{"nome":"Suporte","emails":["colega@empresa.com"]}'
+
+curl -sS -H "Authorization: Bearer $TOKEN" \
+  -H 'Content-Type: application/json' \
+  -X POST http://127.0.0.1:8000/contatos \
+  -d '{"email":"colega@empresa.com"}'
+```
+
 ## 13. Validação e build
 
 ```bash
-# Frontend
+# Frontend (raiz)
+npm ci
 npm run lint
 npm run build
 
 # Backend
 cd backend
 source venv/bin/activate
-python -m compileall app
+python -m pip check
+PYTHONDONTWRITEBYTECODE=1 python -m compileall -q app
+uvicorn app.main:app --reload
 ```
+
+Checklist completo de validação e pendências:
+`docs/RELATORIO_PENDENCIAS.md`.
 
 ## 14. Problemas comuns
 
@@ -396,19 +582,51 @@ Limite de mensagens por hora atingido. Aguarde ou aumente
 As origens permitidas estão em `main.py`. Para usar outro endereço de frontend,
 inclua a origem na lista `origins`.
 
+### Login Google indisponível
+
+- Confira `GET /auth/google/status`.
+- Confira `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI`.
+- A URI cadastrada no Google Cloud precisa ser idêntica à do `.env`.
+- Em HTTPS, use `GOOGLE_OAUTH_COOKIE_SECURE=True`.
+- Confira se `FRONTEND_URL` está com a URL pública do frontend.
+
+### E-mail de redefinição não chega
+
+- Confira `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER` e `SMTP_PASSWORD`.
+- Use senha de app, não a senha normal da conta.
+- Veja os logs do backend; falhas SMTP aparecem como `[email]`.
+- Confira `FRONTEND_URL`: o link precisa apontar para o domínio do frontend.
+- Nunca use o fallback de log em produção.
+
+### WebSocket não conecta
+
+- Confira se o token JWT é válido e não expirou.
+- `/ws/tickets` aceita somente `ADMIN`.
+- `/ws/chat` exige participação no grupo quando `grupo_id` é informado.
+- Em deploy, o proxy precisa permitir upgrade de WebSocket.
+- Com múltiplos workers, use Redis/pub-sub ou sticky sessions.
+
 ## 15. Deploy
 
 ### Backend
 
 - Configure todas as variáveis de ambiente no painel do serviço.
-- Use PostgreSQL em produção.
+- Use PostgreSQL com `sslmode=require`.
 - Não envie `.env` para o repositório.
-- Ajuste as origens de CORS para o domínio real do frontend.
+- Ajuste CORS para o domínio real do frontend.
+- Configure `FRONTEND_URL`, `GOOGLE_REDIRECT_URI` e `GOOGLE_OAUTH_COOKIE_SECURE=True`.
+- Configure SMTP ou desabilite/envie falha controlada no fluxo de recuperação.
+- Use `GET /ping` como health check.
+- O blueprint `backend/app/render.yaml` está quebrado (`--hostm` e caminho de
+  `requirements.txt`); o modelo corrigido está em
+  `docs/RELATORIO_PENDENCIAS.md`.
 
 ### Frontend
 
 - Configure `VITE_API_URL` com a URL pública do backend.
 - Gere o build com `npm run build`.
+- Garanta que o servidor de páginas sirva `index.html` para rotas SPA.
+- Configure o proxy para upgrade de WebSocket.
 
 ## 16. Segurança e privacidade
 
@@ -419,3 +637,6 @@ inclua a origem na lista `origins`.
 - Respostas do modelo são tratadas como texto puro no frontend, sem HTML.
 - Revise periodicamente a base de conhecimento para não incluir informações
   sensíveis.
+- Rotacione qualquer segredo que já tenha entrado no histórico do Git.
+- Use `git check-ignore -v .env backend/.env` para confirmar que os arquivos de
+  ambiente continuam ignorados.
