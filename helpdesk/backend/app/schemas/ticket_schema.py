@@ -6,11 +6,14 @@
 # Os enums StatusEnum e PrioridadeEnum são importados de lá para que
 # o frontend receba exatamente os mesmos valores usados no banco.
 
-from pydantic import BaseModel
-from typing import Optional
+from pydantic import BaseModel, Field
+from typing import Literal, Optional
 from datetime import datetime
 from app.models.ticket import StatusEnum, PrioridadeEnum
 from app.schemas.partial import PartialUpdate
+
+
+TipoProblema = Literal["duvida", "defeito"]
 
 
 class TicketCreate(BaseModel):
@@ -19,23 +22,23 @@ class TicketCreate(BaseModel):
     O cliente_id NÃO é enviado aqui: ele vem do usuário autenticado
     (current_user) dentro do service.
     """
-    titulo: str   # Resumo do problema em uma linha (obrigatório)
-    descricao: str  # Detalhamento do problema (obrigatório)
+    titulo: str = Field(..., min_length=3, max_length=200)  # Resumo em uma linha
+    descricao: str = Field(..., min_length=5, max_length=5000)  # Detalhamento
     servico_id: int                  # Serviço solicitado
     unidade_id: int                  # Unidade relacionada ao chamado
-    tipo_problema: str               # "duvida" ou "defeito"
+    tipo_problema: TipoProblema      # "duvida" ou "defeito"
     tecnico_id: Optional[int] = None # Técnico já pode ser indicado na abertura
     copia_user_ids: Optional[list[int]] = None  # Usuários em cópia
 
 
 class TicketUpdate(PartialUpdate):
     """Dados permitidos ao editar um chamado (update parcial seguro)."""
-    titulo: Optional[str] = None          # Novo título
-    descricao: Optional[str] = None       # Nova descrição
+    titulo: Optional[str] = Field(default=None, min_length=3, max_length=200)  # Novo título
+    descricao: Optional[str] = Field(default=None, min_length=5, max_length=5000)  # Nova descrição
     status: Optional[StatusEnum] = None   # Nova etapa do atendimento
     servico_id: Optional[int] = None      # Reatribui o serviço
     unidade_id: Optional[int] = None      # Reatribui a unidade
-    tipo_problema: Optional[str] = None   # "duvida" ou "defeito"
+    tipo_problema: Optional[TipoProblema] = None  # "duvida" ou "defeito"
     tecnico_id: Optional[int] = None      # Define quem vai atender
 
 
@@ -47,7 +50,7 @@ class TicketResponse(BaseModel):
     descricao: str             # Detalhamento do problema
     status: StatusEnum         # Etapa atual do atendimento
     prioridade: PrioridadeEnum # Urgência definida pela IA/fallback
-    tipo_problema: str         # "duvida" ou "defeito"
+    tipo_problema: TipoProblema  # "duvida" ou "defeito"
     data_criacao: datetime     # Quando o chamado foi aberto
     data_atualizacao: datetime # Última alteração de conteúdo ou status
     cliente_id: int            # Quem abriu (vem do token, não do body)
@@ -80,7 +83,7 @@ class TicketDetalheResponse(BaseModel):
     descricao: str             # Detalhamento do problema
     status: StatusEnum         # Etapa atual do atendimento
     prioridade: PrioridadeEnum # Urgência do chamado
-    tipo_problema: str         # "duvida" ou "defeito"
+    tipo_problema: TipoProblema  # "duvida" ou "defeito"
     data_criacao: datetime     # Quando o chamado foi aberto
     data_atualizacao: datetime # Última alteração
 

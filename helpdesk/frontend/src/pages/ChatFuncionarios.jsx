@@ -71,6 +71,7 @@ export const ChatFuncionarios = () => {
   const [enviando, setEnviando] = useState(false);
   const [erroEnvio, setErroEnvio] = useState('');
   const [conectado, setConectado] = useState(false);
+  const [acessoNegado, setAcessoNegado] = useState(false);
 
   const [emailContato, setEmailContato] = useState('');
   const [erroContato, setErroContato] = useState('');
@@ -106,15 +107,19 @@ export const ChatFuncionarios = () => {
     let cancelado = false;
     let timer = null;
     let socket = null;
+    let tentativas = 0;
 
     const conectar = () => {
+      if (cancelado) return;
+
       socket = chatService.conectar(grupoId);
       socketRef.current = socket;
 
-      if (!socket) return;
-
       socket.onopen = () => {
-        if (!cancelado) setConectado(true);
+        if (cancelado) return;
+        tentativas = 0;
+        setAcessoNegado(false);
+        setConectado(true);
       };
 
       socket.onmessage = (evento) => {
@@ -131,12 +136,23 @@ export const ChatFuncionarios = () => {
         }
       };
 
-      socket.onerror = () => socket.close();
+      socket.onerror = () => {
+        if (socket && socket.readyState !== WebSocket.CLOSED) socket.close();
+      };
 
-      socket.onclose = () => {
+      socket.onclose = (evento) => {
         if (cancelado) return;
+
         setConectado(false);
-        timer = window.setTimeout(conectar, 3000);
+
+        if (evento.code === 1008) {
+          setAcessoNegado(true);
+          return;
+        }
+
+        const espera = Math.min(30000, 1000 * 2 ** tentativas);
+        tentativas += 1;
+        timer = window.setTimeout(conectar, espera);
       };
     };
 
@@ -145,7 +161,7 @@ export const ChatFuncionarios = () => {
     return () => {
       cancelado = true;
       if (timer) window.clearTimeout(timer);
-      if (socket) socket.close();
+      if (socket && socket.readyState !== WebSocket.CLOSED) socket.close();
       socketRef.current = null;
     };
   }, [grupoId, adicionarMensagem]);
@@ -561,9 +577,9 @@ export const ChatFuncionarios = () => {
                 </div>
 
                 <div className="d-flex align-items-center gap-2 flex-wrap">
-                  <span className={`badge rounded-pill ${conectado ? 'text-bg-success' : 'text-bg-secondary'}`}>
+                  <span className={`badge rounded-pill ${conectado ? 'text-bg-success' : acessoNegado ? 'text-bg-warning' : 'text-bg-secondary'}`}>
                     <i className={`bi ${conectado ? 'bi-wifi' : 'bi-wifi-off'} me-1`}></i>
-                    {conectado ? 'ao vivo' : 'reconectando'}
+                    {conectado ? 'ao vivo' : acessoNegado ? 'sem acesso' : 'reconectando'}
                   </span>
                   {grupoAtual && (
                     <>

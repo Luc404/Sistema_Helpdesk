@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { authStorage } from '../services/authStorage';
 import { authService } from '../services/authService';
 import { rotaInicial } from '../context/auth-context';
+import { extrairErro } from '../hooks/useRequisicao';
 import GoogleLogo from '../components/GoogleLogo';
 import logo from '../assets/logo.png';
 
@@ -16,7 +17,6 @@ export default function GoogleCallback() {
     const finalizar = async () => {
       const parametros = new URLSearchParams(window.location.hash.slice(1));
       const erro = parametros.get('erro');
-      const token = parametros.get('access_token');
 
       if (erro) {
         if (!cancelado) {
@@ -26,28 +26,17 @@ export default function GoogleCallback() {
         return;
       }
 
-      if (!token) {
-        authStorage.clear();
-        if (!cancelado) {
-          setMensagem('Não foi possível concluir o login com Google. Tente novamente.');
-          setFalhou(true);
-        }
-        return;
-      }
-
-      authStorage.setToken(token);
-
       try {
         const usuario = await authService.eu();
-        authStorage.save(token, usuario);
+        authStorage.save(usuario);
 
         if (!cancelado) {
           window.location.assign(rotaInicial(usuario.role));
         }
-      } catch {
+      } catch (falha) {
         authStorage.clear();
         if (!cancelado) {
-          setMensagem('A sessão do Google expirou. Tente entrar novamente.');
+          setMensagem(extrairErro(falha));
           setFalhou(true);
         }
       }

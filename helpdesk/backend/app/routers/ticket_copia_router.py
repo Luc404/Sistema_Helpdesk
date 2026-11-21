@@ -62,14 +62,14 @@ async def add_copias(ticket_id: int, data: TicketCopiaCreate, db: Session = Depe
         { "user_ids": [2, 3] }   // lista de ids de usuários
 
     O que acontece por dentro:
-      - ticket_copia_service.add_copias ignora duplicados (usuário que já
-        está em cópia não é adicionado novamente).
+      - ticket_copia_service.add_copias valida os usuários e recusa duplicatas.
 
     Respostas:
       201 → lista atualizada de cópias do ticket.
       401 → não autenticado.
       403 → usuário sem permissão sobre este ticket.
-      404 → ticket não encontrado.
+      404 → ticket ou usuário não encontrado.
+      409 → usuário já está em cópia neste ticket.
       422 → body inválido (user_ids ausente/vazio).
     """
     ticket_service.can_access(db, ticket_id, current_user)
@@ -97,4 +97,4 @@ async def remove_copia(ticket_id: int, copia_id: int, db: Session = Depends(get_
       404 → ticket ou cópia não encontrada.
     """
     ticket_service.can_access(db, ticket_id, current_user)
-    ticket_copia_service.remove_copia(db, copia_id)
+    ticket_copia_service.remove_copia(db, ticket_id, copia_id)

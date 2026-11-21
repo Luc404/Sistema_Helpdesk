@@ -34,6 +34,7 @@ import { AdminHome } from './pages/AdminHome';
 import { Sobre } from './pages/Sobre';
 import { ChatFuncionarios } from './pages/ChatFuncionarios';
 import GoogleCallback from './pages/GoogleCallback';
+import { NaoEncontrado } from './pages/NaoEncontrado';
 
 import { rotaInicial } from './context/auth-context';
 
@@ -167,6 +168,8 @@ export default function App() {
 
           {/* Painel do administrador: chamados em tempo real e convites. */}
           <Route path="/admin" element={<RotaProtegida somenteAdmin><AdminHome /></RotaProtegida>} />
+
+          <Route path="*" element={<NaoEncontrado />} />
         </Routes>
       </BrowserRouter>
     </AuthProvider>

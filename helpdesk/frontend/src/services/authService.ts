@@ -11,8 +11,11 @@
 //   POST /auth/forgot-password        -> esqueceuSenha
 //   GET  /auth/reset-password/validar -> validarTokenReset
 //   POST /auth/reset-password         -> redefinirSenha
+//   POST /auth/refresh                -> renovação da sessão
+//   POST /auth/logout                 -> encerrar a sessão
 
 import { api } from './api';
+import { API_URL } from './config';
 
 // Corpo aceito por POST /auth/login (e também usado no cadastro).
 export interface LoginPayload {
@@ -40,7 +43,8 @@ export interface AuthUser {
     data_criacao: string;
 }
 
-// Formato real devolvido por POST /auth/login
+// Formato devolvido por login/refresh. O access_token vem no JSON apenas
+// para compatibilidade: a sessão do navegador vive nos cookies HttpOnly.
 export interface LoginResponse {
     access_token: string;
     token_type: string;
@@ -63,8 +67,7 @@ export interface GoogleStatus {
 
 export const authService = {
     googleUrl(): string {
-        const base = (api.defaults.baseURL || 'http://127.0.0.1:8000').replace(/\/$/, '');
-        return `${base}/auth/google/login`;
+        return `${API_URL}/auth/google/login`;
     },
 
     async googleDisponivel(): Promise<boolean> {
@@ -76,7 +79,7 @@ export const authService = {
         }
     },
 
-    // Autentica o usuário e devolve o token + os dados do perfil.
+    // Autentica o usuário, define os cookies de sessão e devolve o perfil.
     // Erros esperados: 401 (e-mail ou senha errados) e 403 (conta inativa).
     async login(dados: LoginPayload): Promise<LoginResponse> {
         const response = await api.post<LoginResponse>('/auth/login', dados);
@@ -101,9 +104,9 @@ export const authService = {
         return response.data;
     },
 
-    // Retorna os dados do usuário do token, com a role lida direto do banco
+    // Retorna os dados do usuário da sessão (cookie), com a role lida do banco
     // (GET /auth/me). É esta chamada que o AuthProvider usa para decidir
-    // se a sessão salva ainda é válida.
+    // se a sessão ainda é válida.
     async eu(): Promise<AuthUser> {
         const response = await api.get<AuthUser>('/auth/me');
         return response.data;
@@ -113,17 +116,16 @@ export const authService = {
     // redefinição válido por PASSWORD_RESET_EXPIRE_MINUTES minutos (120 por padrão).
     //
     // IMPORTANTE: esta rota responde 200 mesmo quando o e-mail não existe
-    // (anti-enumeração de contas). Por isso a tela NÃO pode mostrar erro
-    // olhando o status da requisição — ela deve exibir sempre a mensagem
-    // devolvida em "mensagem", e mostrar o link só quando "link" vier preenchido.
+    // (anti-enumeração de contas) e 503 quando o envio de e-mail não está
+    // configurado. A tela deve exibir sempre a mensagem devolvida no corpo.
     async esqueceuSenha(email: string): Promise<EsqueceuSenhaResponse> {
         const response = await api.post<EsqueceuSenhaResponse>('/auth/forgot-password', { email });
         return response.data;
     },
 
-    // Confere se um token ainda pode ser usado. A tela /redefinir-senha chama
-    // esta função ao abrir para avisar se o link já venceu ou já foi usado.
-    // Nunca lança erro: um token inválido volta como { valido: false }.
+    // Confere se um token ainda pode ser usado. Um token inválido volta como
+    // { valido: false, mensagem: "..." }; uma falha de configuração do servidor
+    // pode devolver 503 com o detalhe do erro.
     async validarTokenReset(token: string): Promise<SituacaoToken> {
         const response = await api.get<SituacaoToken>('/auth/reset-password/validar', {
             params: { token },
@@ -144,5 +146,13 @@ export const authService = {
             nova_senha: novaSenha,
         });
         return response.data;
+    },
+
+    async logout(): Promise<void> {
+        try {
+            await api.post('/auth/logout');
+        } catch {
+            return;
+        }
     },
 };

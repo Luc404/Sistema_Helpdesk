@@ -18,6 +18,7 @@
 // ------------------------------------------------------------------
 
 import axios from 'axios';
+import { API_URL } from './config';
 
 // Nomes dos campos do backend traduzidos para rotulos que o usuario conhece
 const ROTULOS_CAMPO = {
@@ -53,9 +54,11 @@ function mensagemPorStatus(status, detalhe) {
         case 403:
             return detalhe || 'Voce nao tem permissao para executar esta acao.';
         case 404:
-            return 'Endpoint nao encontrado. O backend pode estar com uma versao antiga rodando.';
+            return detalhe || 'Recurso nao encontrado.';
         case 409:
             return detalhe || 'Ja existe um cadastro com este e-mail.';
+        case 503:
+            return detalhe || 'Servico indisponivel no momento. Tente novamente mais tarde.';
         case 422:
             return detalhe
                 ? `Dados invalidos -> ${detalhe}`
@@ -119,15 +122,15 @@ export function traduzirErroApi(erro, acao = 'a operacao') {
         };
     }
 
-    // Não existe "response". Pode ser: backend parado, endereço/porta
-    // errados, problema de IPv4/IPv6 ou bloqueio de CORS no navegador.
+    // Não existe "response". Pode ser: backend parado, URL configurada
+    // incorretamente ou bloqueio de CORS no navegador.
     const codigo = erro?.code || 'sem codigo';
     const mensagemOriginal = erro?.message || 'sem mensagem';
 
     return {
         texto:
             `Nao foi possivel conectar ao servidor para ${acao}. ` +
-            `Confirme que o backend esta rodando em 127.0.0.1:8000.`,
+            `Confirme que a API esta rodando em ${API_URL}.`,
         mostrarDetalhe:
             `SEM RESPOSTA DO SERVIDOR | url=${url} | code=${codigo} | ` +
             `message=${mensagemOriginal} | detalhe=${JSON.stringify(erro)}`,

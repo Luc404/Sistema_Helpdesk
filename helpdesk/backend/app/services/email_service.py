@@ -71,8 +71,10 @@ def _conteudo_html(link: str) -> str:
 
 def enviar_redefinicao_senha(destinatario: str, link: str) -> None:
     if not configurado():
-        print(f"[email] SMTP não configurado. Link de redefinição: {link}")
-        return
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Redefinição de senha indisponível no momento.",
+        )
 
     mensagem = EmailMessage()
     mensagem["Subject"] = ASSUNTO
@@ -105,9 +107,8 @@ def enviar_redefinicao_senha(destinatario: str, link: str) -> None:
                 servidor.starttls()
             servidor.login(settings.SMTP_USER.strip(), settings.SMTP_PASSWORD)
             servidor.send_message(mensagem)
-    except Exception as erro:
-        print(f"[email] Falha ao enviar redefinição: {type(erro).__name__}: {erro}")
+    except Exception:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Não foi possível enviar o e-mail de redefinição. Tente novamente.",
+            detail="Redefinição de senha indisponível no momento.",
         )

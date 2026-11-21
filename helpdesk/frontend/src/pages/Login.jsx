@@ -6,8 +6,7 @@
 // para a sua área (/chamados para técnico, /meus-chamados para usuário).
 //
 // A tela não chama a API diretamente: o submit delega para o "login" do
-// AuthProvider, que é quem chama o backend e guarda o token no
-// localStorage (ver context/AuthProvider.jsx e services/authStorage.ts).
+// AuthProvider, que chama o backend; a sessão fica nos cookies HttpOnly.
 
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -52,8 +51,8 @@ export default function Login() {
   };
 
   // Hook para navegação e contexto de autenticação
-  // navigate() troca de rota; "login" vem do AuthProvider e já persiste
-  // o token no navegador (veja context/AuthProvider.jsx).
+  // navigate() troca de rota; "login" vem do AuthProvider e já guarda
+  // os dados do usuário no navegador (veja context/AuthProvider.jsx).
   const navigate = useNavigate();
   const { login, loginMaster } = useAuth();
 
@@ -68,7 +67,7 @@ export default function Login() {
     setCarregando(true);
 
     try {
-      // O login delega ao contexto, que chama o backend e guarda token + role
+      // O login delega ao contexto, que chama o backend e guarda o perfil
       const user = await login(email, senha);
 
       // Cada role cai na sua página inicial (rotaInicial em auth-context.js)

@@ -70,8 +70,8 @@ export const SidebarLayout = ({ children }) => {
   const userType = ROLE_LABEL[usuario.role] || usuario.role;
 
   // Realiza o logout e redireciona para o login
-  const handleLogout = () => {
-    logout();
+  const handleLogout = async () => {
+    await logout();
     navigate('/');
   };
 
@@ -282,7 +282,6 @@ export const SidebarLayout = ({ children }) => {
       </div>
 
       <ChatIA
-        key={chatTicketId ?? 'geral'}
         aberto={chatAberto}
         aoAlterarAberto={setChatAberto}
         ticketId={chatTicketId}

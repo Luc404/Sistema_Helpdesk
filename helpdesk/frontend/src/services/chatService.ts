@@ -1,5 +1,5 @@
 import { api } from './api';
-import { authStorage } from './authStorage';
+import { WS_BASE } from './config';
 
 type Role = 'USUARIO' | 'TECNICO' | 'ADMIN';
 
@@ -47,13 +47,10 @@ export interface GrupoCreatePayload {
     emails: string[];
 }
 
-const websocketUrl = (token: string, grupoId?: number | null) => {
-    const base = import.meta.env.VITE_API_URL || window.location.origin;
-    const url = new URL(base);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+export const websocketUrl = (grupoId?: number | null): string => {
+    const url = new URL(WS_BASE);
     url.pathname = `${url.pathname.replace(/\/$/, '')}/ws/chat`;
     url.search = '';
-    url.searchParams.set('token', token);
     if (grupoId !== undefined && grupoId !== null) {
         url.searchParams.set('grupo_id', String(grupoId));
     }
@@ -132,8 +129,7 @@ export const chatService = {
         return response.data;
     },
 
-    conectar(grupoId?: number | null): WebSocket | null {
-        const token = authStorage.getToken();
-        return token ? new WebSocket(websocketUrl(token, grupoId)) : null;
+    conectar(grupoId?: number | null): WebSocket {
+        return new WebSocket(websocketUrl(grupoId));
     },
 };

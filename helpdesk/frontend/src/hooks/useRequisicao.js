@@ -12,11 +12,31 @@
 
 import { useEffect, useState } from 'react';
 
-// Extrai a mensagem de erro vinda do backend.
-// O FastAPI sempre responde erros no campo "detail", então é sempre
-// melhor mostrar isso ao usuário do que um "erro genérico".
+// Extrai a mensagem de erro vinda do backend, aceitando também uma string
+// já processada (a função pode ser aplicada mais de uma vez ao mesmo erro).
+function textoDoDetalhe(detalhe) {
+  if (typeof detalhe === 'string') return detalhe;
+  if (Array.isArray(detalhe)) {
+    return detalhe.map((item) => item?.msg || String(item)).join(' | ');
+  }
+  if (detalhe && typeof detalhe === 'object') {
+    return detalhe.mensagem || null;
+  }
+  return null;
+}
+
 export function extrairErro(erro) {
-  return erro?.response?.data?.detail || 'Não foi possível completar a operação.';
+  if (typeof erro === 'string' && erro.trim()) return erro;
+
+  const dados = erro?.response?.data;
+
+  return (
+    textoDoDetalhe(dados?.detail) ||
+    textoDoDetalhe(dados?.situacao) ||
+    textoDoDetalhe(dados) ||
+    textoDoDetalhe(erro?.situacao) ||
+    'Não foi possível completar a operação.'
+  );
 }
 
 // "carregar" é a função que busca os dados (ex.: () => servicoService.listar()).

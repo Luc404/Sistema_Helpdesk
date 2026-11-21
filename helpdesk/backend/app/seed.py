@@ -14,6 +14,8 @@
 # O que é criado aqui:
 #   - A unidade "Matriz" (a unidade principal/central da empresa).
 
+import secrets
+
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -21,7 +23,7 @@ from app.models.unidade import Unidade
 from app.models.servico import Servico
 from app.models.setor import Setor
 from app.models.user import User, RoleEnum
-from app.security import hash_password, verify_password
+from app.security import hash_password
 
 
 # ------------------------------------------------------------
@@ -160,11 +162,10 @@ def garantir_setores(db: Session) -> list:
 
 
 def garantir_tecnicos_no_suporte_ti(db: Session) -> int:
-    """Lota TODOS os usuários TECNICO no setor "Suporte de TI".
+    """Lota no setor "Suporte de TI" apenas os TÉCNICOS sem setor.
 
-    Roda a cada inicialização e é idempotente: percorre os técnicos e só
-    grava quando o setor está diferente (evita UPDATE/commit à toa).
-    Devolve quantos foram ajustados.
+    Roda a cada inicialização e é idempotente: um setor já definido pelo
+    ADMIN nunca é sobrescrito. Devolve quantos foram ajustados.
     """
     suporte = db.query(Setor).filter(Setor.nome == "Suporte de TI").first()
 
@@ -175,7 +176,7 @@ def garantir_tecnicos_no_suporte_ti(db: Session) -> int:
     ajustados = 0
 
     for tecnico in tecnicos:
-        if tecnico.setor_id != suporte.id:
+        if tecnico.setor_id is None:
             tecnico.setor_id = suporte.id
             ajustados += 1
 
@@ -188,43 +189,32 @@ def garantir_tecnicos_no_suporte_ti(db: Session) -> int:
 # ------------------------------------------------------------
 # CONTA DE ADMINISTRADOR
 # ------------------------------------------------------------
-# O sistema tem UM administrador fixo, criado aqui. A autenticação dele é
-# feita pelo botão "Chave mestre" do login (POST /auth/master-key), que
-# confere a MASTER_KEY e devolve um token para esta conta.
-#
-# FLUXO TEMPORÁRIO: enquanto não existe um primeiro acesso oficial de
-# administrador (convite/convite-e-senha), a chave mestre é o caminho.
-# Quando o fluxo definitivo existir, este seed e a rota /auth/master-key
-# devem ser removidos.
+# O sistema tem UM administrador fixo, criado aqui somente na primeira
+# inicialização. A senha inicial vem de ADMIN_PASSWORD ou, na ausência dela,
+# da MASTER_KEY; se nenhuma estiver configurada, é gerada uma senha aleatória.
+# Contas existentes nunca têm a senha alterada pelo seed.
 def garantir_admin(db: Session) -> User:
     """Garante a conta de administrador fixa (settings.ADMIN_EMAIL).
 
     (parametro) db: sessão do banco já aberta por quem chama.
     (retorno): o usuário administrador (existente ou recém-criado).
 
-    Idempotente: busca pelo e-mail (chave natural); se existir, não cria de
-    novo aos reiniciar o uvicorn (que roda o main.py muitas vezes).
+    Idempotente: se o e-mail já existir, devolve o usuário sem tocar na senha.
     """
     admin = db.query(User).filter(User.email == settings.ADMIN_EMAIL).first()
 
     if admin:
-        # Mantém a senha do admin sincronizada com a MASTER_KEY atual: se a
-        # chave foi trocada (ex.: agora é "40028922") e o admin ainda estava
-        # com a senha antiga, atualiza o hash aqui. Assim a conta fixa segue
-        # com a senha igual à chave mestre, mesmo sem recriar o usuário.
-        if not verify_password(settings.MASTER_KEY, admin.senha):
-            admin.senha = hash_password(settings.MASTER_KEY)
-            db.commit()
-            print(f"[seed] Senha do administrador sincronizada com a nova MASTER_KEY: {settings.ADMIN_EMAIL}")
         return admin
 
-    # A conta nasce com a senha igual à MASTER_KEY, para que também possa
-    # entrar pela página de login normal (e-mail + senha) se necessário.
+    senha = settings.ADMIN_PASSWORD.strip() or settings.MASTER_KEY.strip()
+    if not senha:
+        senha = secrets.token_urlsafe(32)
+
     unidade_matriz = db.query(Unidade).filter(Unidade.nome == "Matriz").first()
     novo_admin = User(
         nome="Administrador",
         email=settings.ADMIN_EMAIL,
-        senha=hash_password(settings.MASTER_KEY),
+        senha=hash_password(senha),
         role=RoleEnum.ADMIN,
         unidade_id=unidade_matriz.id if unidade_matriz else None,
     )
@@ -233,7 +223,6 @@ def garantir_admin(db: Session) -> User:
     db.commit()
     db.refresh(novo_admin)
 
-    print(f"[seed] Conta de administrador criada: {settings.ADMIN_EMAIL}")
     return novo_admin
 
 

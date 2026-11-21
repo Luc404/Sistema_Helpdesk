@@ -160,8 +160,10 @@ def update_user(db: Session, user_id: int, user_data: UserUpdate) -> User:
         updates["setor_id"] = _resolver_setor_id(db, RoleEnum.TECNICO, None)
 
     # A senha chega em texto puro e precisa ser hasheada antes de gravar.
+    # Também incrementa a versão da sessão para revogar tokens antigos.
     if "senha" in updates:
         updates["senha"] = hash_password(updates["senha"])
+        updates["sessao_version"] = (user.sessao_version or 0) + 1
 
     # Aplica cada campo alterado no objeto do ORM.
     for key, value in updates.items():

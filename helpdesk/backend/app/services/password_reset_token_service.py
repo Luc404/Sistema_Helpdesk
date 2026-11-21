@@ -16,6 +16,7 @@
 #     que exista no máximo um link vivo por conta.
 #   - A resposta NÃO revela se o e-mail existe (anti-enumeração de contas).
 #
+import logging
 import secrets
 from datetime import datetime, timedelta, timezone
 
@@ -26,6 +27,8 @@ from app.config import settings
 from app.models.password_reset_token import PasswordResetToken
 from app.models.user import StatusEnum, User
 from app.services import email_service
+
+logger = logging.getLogger(__name__)
 
 
 # Mensagem devolvida em TODOS os casos do pedido de token, exista o e-mail
@@ -125,6 +128,8 @@ def create_reset_token(db: Session, email: str) -> dict:
       - Conta INATIVA também recebe a resposta neutra (sem gerar token).
       - Pode ser chamado várias vezes seguidas pelo mesmo usuário: cada
         pedido revoga o token anterior e cria um novo.
+      - O token só é confirmado no banco depois que o e-mail é enviado; se
+        o envio falhar, a transação é desfeita.
     """
     # Faxina: apaga tokens vencidos de qualquer usuário antes de começar.
     _limpar_tokens_expirados(db)
@@ -156,13 +161,19 @@ def create_reset_token(db: Session, email: str) -> dict:
         expira_em=_agora() + timedelta(minutes=settings.PASSWORD_RESET_EXPIRE_MINUTES),
     )
 
-    db.add(reset_token)
-    db.commit()
-
-    email_service.enviar_redefinicao_senha(
-        user.email,
-        montar_link_redefinicao(token),
-    )
+    try:
+        db.add(reset_token)
+        db.flush()
+        email_service.enviar_redefinicao_senha(
+            user.email,
+            montar_link_redefinicao(token),
+        )
+        db.commit()
+    except Exception as erro:
+        # A resposta continua idêntica à de e-mail inexistente para não
+        # revelar quais contas estão cadastradas. O token não é commitado.
+        db.rollback()
+        logger.warning("[email] Falha ao enviar redefinição: %s", type(erro).__name__)
 
     return {"mensagem": MENSAGEM_NEUTRA}
 
@@ -244,9 +255,10 @@ def reset_password(db: Session, token: str, nova_senha: str) -> User:
             detail="Usuário do token não existe mais",
         )
 
-    # Grava a nova senha (hasheada) e consome o token na mesma transação:
-    # se o commit falhar, nenhuma das duas alterações é mantida.
+    # Grava a nova senha (hasheada), revoga as sessões atuais e consome o
+    # token na mesma transação: se o commit falhar, nada é mantido.
     user.senha = hash_password(nova_senha)
+    user.sessao_version = (user.sessao_version or 0) + 1
     db.delete(reset_token)  # token de uso único
     db.commit()
     db.refresh(user)

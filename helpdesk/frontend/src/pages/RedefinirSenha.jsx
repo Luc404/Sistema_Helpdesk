@@ -20,6 +20,7 @@ export default function RedefinirSenha() {
   const [sucesso, setSucesso] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [tokenValido, setTokenValido] = useState(null);
+  const [mensagemToken, setMensagemToken] = useState('');
 
   useEffect(() => {
     let cancelado = false;
@@ -28,10 +29,15 @@ export default function RedefinirSenha() {
       try {
         const situacao = await authService.validarTokenReset(tokenDaUrl);
 
-        if (!cancelado) setTokenValido(situacao.valido);
+        if (!cancelado) {
+          setTokenValido(situacao.valido);
+          setMensagemToken(situacao.mensagem || '');
+        }
       } catch (falha) {
-        if (!cancelado) setTokenValido(null);
-        console.error('[RedefinirSenha] falha ao validar o token:', falha);
+        if (!cancelado) {
+          setTokenValido(null);
+          setMensagemToken(traduzirErroApi(falha, 'validar o token').texto);
+        }
       }
     }
 
@@ -133,7 +139,7 @@ export default function RedefinirSenha() {
               {tokenValido === false && (
                 <div className="alert alert-warning py-2 small mb-3" role="alert">
                   <i className="bi bi-clock-history me-2"></i>
-                  Este link expirou ou já foi utilizado. Solicite um novo em{' '}
+                  {mensagemToken || 'Este link expirou ou já foi utilizado.'} Solicite um novo em{' '}
                   <Link className="alert-link" to="/esqueceu-senha">Esqueceu a senha</Link>.
                 </div>
               )}

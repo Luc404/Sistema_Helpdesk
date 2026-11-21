@@ -51,7 +51,7 @@ export interface ChamadoDetalhe extends Chamado {
 
 // Corpo do POST /tickets (TicketCreate).
 // Repare que "cliente_id" NÃO existe aqui: o backend usa automaticamente
-// o usuário do token como dono do chamado.
+// o usuário da sessão como dono do chamado.
 export interface ChamadoCreate {
     titulo: string;
     descricao: string;
@@ -81,14 +81,48 @@ export interface Copia {
     user_id: number;
 }
 
+export interface ListaPaginada<T> {
+    itens: T[];
+    total: number;
+}
+
+export interface ResumoChamados {
+    total: number;
+    abertos: number;
+    em_andamento: number;
+    concluidos: number;
+}
+
 // Ponte entre as telas de chamado e a API.
 export const chamadoService = {
-    // GET /tickets/detalhes — a rota que as tabelas devem usar.
-    // O backend já aplica a regra de visibilidade: o TÉCNICO recebe todos
-    // os chamados e o USUÁRIO recebe apenas os que abriu e os que está em
-    // cópia. Por isso o frontend NÃO deve filtrar por cliente_id.
-    async listar(): Promise<ChamadoDetalhe[]> {
-        const response = await api.get<ChamadoDetalhe[]>('/tickets/detalhes');
+    // GET /tickets/detalhes ou /tickets/ com ?pagina & por_pagina.
+    // O total visível vem do header X-Total-Count; o backend já aplica a
+    // regra de visibilidade (TÉCNICO vê todos; USUÁRIO vê os seus e cópias).
+    async listarPaginado(
+        pagina: number,
+        porPagina: number,
+        detalhado = false,
+        status?: StatusChamado,
+    ): Promise<ListaPaginada<ChamadoDetalhe | Chamado>> {
+        const params: Record<string, number | string> = {
+            pagina,
+            por_pagina: porPagina,
+        };
+        if (status) params.status = status;
+
+        const response = await api.get<ChamadoDetalhe[]>(
+            detalhado ? '/tickets/detalhes' : '/tickets/',
+            { params },
+        );
+
+        const cabecalho = Number(response.headers['x-total-count']);
+        const total = Number.isFinite(cabecalho) ? cabecalho : response.data.length;
+
+        return { itens: response.data, total };
+    },
+
+    async resumo(): Promise<ResumoChamados> {
+        const response = await api.get<ResumoChamados>('/tickets/resumo');
         return response.data;
     },
 
@@ -99,8 +133,8 @@ export const chamadoService = {
         return response.data;
     },
 
-    // POST /tickets/ — exige token (qualquer usuário logado pode abrir).
-    // O "cliente_id" é definido pelo backend a partir do token.
+    // POST /tickets/ — exige sessão (qualquer usuário logado pode abrir).
+    // O "cliente_id" é definido pelo backend a partir da sessão.
     async criar(dados: ChamadoCreate): Promise<Chamado> {
         // A classificação por IA pode levar alguns segundos: usamos um
         // timeout maior só nesta chamada para não abortar antes do fallback.

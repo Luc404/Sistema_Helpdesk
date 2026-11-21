@@ -15,6 +15,10 @@ from app.schemas.grupo_schema import (
 from app.services import grupo_service
 from app.websocket_manager import chat_manager
 
+
+async def notificar_saida_grupo(usuario_id: int, grupo_id: int) -> None:
+    await chat_manager.desconectar_grupo(usuario_id, grupo_id)
+
 router = APIRouter(prefix="/chat/grupos", tags=["Conversas"])
 
 
@@ -60,7 +64,9 @@ async def sair_do_grupo(
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    return grupo_service.sair_grupo(db, current_user, grupo_id)
+    resultado = grupo_service.sair_grupo(db, current_user, grupo_id)
+    await notificar_saida_grupo(current_user.id, grupo_id)
+    return resultado
 
 
 @router.get("/{grupo_id}/mensagens", response_model=list[GrupoMensagemResponse])

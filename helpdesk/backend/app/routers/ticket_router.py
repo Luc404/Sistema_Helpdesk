@@ -11,12 +11,13 @@
 #
 # As docstrings de cada endpoint aparecem também no Swagger.
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.dependencies import get_current_user, require_roles
 from app.models.servico import Servico
+from app.models.ticket import StatusEnum
 from app.models.unidade import Unidade
 from app.models.user import User, RoleEnum
 from app.schemas.ticket_schema import (
@@ -96,8 +97,11 @@ async def create_ticket(data: TicketCreate, db: Session = Depends(get_db),
 # ROTA: GET /tickets  ->  Listar chamados
 # ----------------------------------------------------------
 @router.get("/", response_model=list[TicketResponse])
-async def list_tickets(db: Session = Depends(get_db),
-                 current_user: User = Depends(get_current_user)):
+async def list_tickets(response: Response, db: Session = Depends(get_db),
+                   current_user: User = Depends(get_current_user),
+                   pagina: int = Query(1, ge=1),
+                   por_pagina: int = Query(10, ge=1, le=100),
+                   status: StatusEnum | None = None):
     """
     FUNCIONALIDADE: Lista os chamados conforme o perfil do usuário logado.
 
@@ -105,11 +109,30 @@ async def list_tickets(db: Session = Depends(get_db),
       - TÉCNICO: recebe TODOS os chamados (mais recentes primeiro).
       - USUÁRIO: recebe apenas os que abriu + os que está em cópia.
 
+    Paginação: "pagina" (a partir de 1) e "por_pagina" (1 a 100).
+    O filtro opcional "status" limita os resultados por etapa.
+    O header X-Total-Count traz o total de Chamados visíveis.
+
     Respostas:
-      200 → lista de tickets (array JSON).
+      200 → lista de tickets (array JSON fatiado).
       401 → usuário não autenticado.
     """
-    return ticket_service.get_tickets(db, current_user)
+    response.headers["X-Total-Count"] = str(
+        ticket_service.contar_tickets_visiveis(db, current_user, status)
+    )
+    return ticket_service.get_tickets(db, current_user, pagina, por_pagina, status)
+
+
+@router.get("/resumo")
+async def resumir_tickets(db: Session = Depends(get_db),
+                          current_user: User = Depends(get_current_user)):
+    """
+    FUNCIONALIDADE: Resume os chamados visíveis para o usuário logado.
+
+    Retorna {"total", "abertos", "em_andamento", "concluidos"} usando as
+    mesmas regras de visibilidade de GET /tickets/.
+    """
+    return ticket_service.get_resumo(db, current_user)
 
 
 # ----------------------------------------------------------
@@ -119,8 +142,11 @@ async def list_tickets(db: Session = Depends(get_db),
 # O FastAPI compara as rotas na ordem de declaração; se "/detalhes" viesse
 # depois, ele tentaria converter "detalhes" para int e retornaria 422.
 @router.get("/detalhes", response_model=list[TicketDetalheResponse])
-async def list_tickets_detalhe(db: Session = Depends(get_db),
-                               current_user: User = Depends(get_current_user)):
+async def list_tickets_detalhe(response: Response, db: Session = Depends(get_db),
+                                current_user: User = Depends(get_current_user),
+                                pagina: int = Query(1, ge=1),
+                                por_pagina: int = Query(10, ge=1, le=100),
+                                status: StatusEnum | None = None):
     """
     FUNCIONALIDADE: Lista os chamados com os NOMOS de cliente, técnico,
     serviço e unidade já resolvidos (o /tickets comum devolve só ids).
@@ -133,11 +159,16 @@ async def list_tickets_detalhe(db: Session = Depends(get_db),
     "Usuário" e "Unidade" em texto. Sem esta rota, o frontend precisaria
     baixar /servicos, /unidades e /users e cruzar os ids na mão.
 
+    Paginação e header X-Total-Count seguem o padrão de GET /tickets/.
+
     Respostas:
-      200 → lista de chamados com nomes (array JSON).
-      401 → usuário não autenticado.
+       200 → lista de chamados com nomes (array JSON fatiado).
+       401 → usuário não autenticado.
     """
-    return ticket_service.get_tickets_detalhe(db, current_user)
+    response.headers["X-Total-Count"] = str(
+        ticket_service.contar_tickets_visiveis(db, current_user, status)
+    )
+    return ticket_service.get_tickets_detalhe(db, current_user, pagina, por_pagina, status)
 
 
 # ----------------------------------------------------------

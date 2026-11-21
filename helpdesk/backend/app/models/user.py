@@ -48,6 +48,7 @@ class User(Base):
     # Nível de permissão. USUARIO abre e acompanha chamados;
     # TECNICO também edita chamados, serviços e unidades.
     role = Column(SQLEnum(RoleEnum, name="user_role"), default=RoleEnum.USUARIO, nullable=False)
+    sessao_version = Column(Integer, nullable=False, default=0, server_default="0")
     # Data/hora de criação com fuso horário (UTC por padrão).
     data_criacao = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
 

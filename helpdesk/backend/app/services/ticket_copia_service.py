@@ -7,6 +7,7 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
 from app.models.ticket_copia import TicketCopia
+from app.models.user import User
 
 
 def get_copia(db: Session, copia_id: int) -> TicketCopia:
@@ -29,43 +30,49 @@ def get_copias(db: Session, ticket_id: int) -> list[TicketCopia]:
 
 
 def add_copias(db: Session, ticket_id: int, user_ids: list[int]) -> list[TicketCopia]:
-    """Adiciona usuários em cópia a um ticket (ignora duplicados).
+    """Adiciona usuários em cópia a um ticket (409 para duplicatas).
 
     Fluxo:
-      1. Monta em memória apenas as cópias que ainda não existem.
-      2. Grava todas de uma vez com "add_all" (mais rápido que um add por usuário).
-      3. Devolve a lista completa e já atualizada das cópias do chamado.
-
-    Se nada for adicionado, nem chega a abrir uma transação.
+      1. Valida os usuários (404 se algum não existir).
+      2. Recusa duplicatas neste ticket ou na própria lista enviada (409).
+      3. Grava todas de uma vez com "add_all".
+      4. Devolve a lista completa e já atualizada das cópias do chamado.
     """
-    novas = []
+    if not user_ids:
+        return get_copias(db, ticket_id)
 
-    for user_id in user_ids:
-        # Verifica se este usuário já está na lista de cópia DESTE ticket.
-        existe = db.query(TicketCopia).filter(
-            TicketCopia.ticket_id == ticket_id, TicketCopia.user_id == user_id
-        ).first()
+    encontrados = {uid for (uid,) in db.query(User.id).filter(User.id.in_(user_ids)).all()}
+    if len(encontrados) != len(set(user_ids)):
+        raise HTTPException(status_code=404, detail="Usuário não encontrado")
 
-        if not existe:
-            novas.append(TicketCopia(ticket_id=ticket_id, user_id=user_id))
+    ja_copiados = {
+        copia.user_id
+        for copia in db.query(TicketCopia).filter(
+            TicketCopia.ticket_id == ticket_id, TicketCopia.user_id.in_(user_ids)
+        ).all()
+    }
 
-    if novas:
-        # add_all grava todas de uma vez: mais rápido que um add por usuário.
-        db.add_all(novas)
-        db.commit()
+    if ja_copiados or len(set(user_ids)) != len(user_ids):
+        raise HTTPException(status_code=409, detail="Usuário já está em cópia neste ticket")
 
-    # Devolve a lista completa (antigas + novas), já persistida.
+    db.add_all([TicketCopia(ticket_id=ticket_id, user_id=user_id) for user_id in user_ids])
+    db.commit()
+
     return get_copias(db, ticket_id)
 
 
-def remove_copia(db: Session, copia_id: int) -> None:
+def remove_copia(db: Session, ticket_id: int, copia_id: int) -> None:
     """Remove uma cópia do ticket.
 
     O "copia_id" é o id do REGISTRO de cópia (tabela ticket_copias),
-    não o id do usuário. Lança 404 se o registro não existir.
+    não o id do usuário. Só remove se pertencer a "ticket_id" (404 senão).
     """
-    # 404 sai daqui se o registro de cópia não existir.
-    copia = get_copia(db, copia_id)
+    copia = db.query(TicketCopia).filter(
+        TicketCopia.id == copia_id, TicketCopia.ticket_id == ticket_id
+    ).first()
+
+    if not copia:
+        raise HTTPException(status_code=404, detail="Cópia Não Encontrada")
 
     db.delete(copia)
     db.commit()

@@ -1,0 +1,79 @@
+services:
+  - type: web
+    name: Sistema_Helpdesk_API
+    runtime: python
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /ping
+    envVars:
+      - key: SECRET_KEY
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: FRONTEND_URL
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: MASTER_KEY
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: WS_ALLOWED_ORIGINS
+        sync: false
+      - key: SESSION_COOKIE_NAME
+        sync: false
+      - key: REFRESH_COOKIE_NAME
+        sync: false
+      - key: AUTH_COOKIE_SECURE
+        sync: false
+      - key: SESSION_COOKIE_SAMESITE
+        sync: false
+      - key: REFRESH_TOKEN_EXPIRE_MINUTES
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        sync: false
+      - key: GOOGLE_ALLOWED_DOMAIN
+        sync: false
+      - key: GOOGLE_OAUTH_COOKIE_SECURE
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false
+      - key: SMTP_USE_TLS
+        sync: false
+      - key: SMTP_USE_SSL
+        sync: false
+      - key: AI_ENABLED
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+      - key: AI_BASE_URL
+        sync: false
+      - key: AI_MODEL_PRIORIDADE
+        sync: false
+      - key: AI_MODEL_CHAT
+        sync: false
+      - key: AI_TIMEOUT_SECONDS
+        sync: false
+      - key: AI_MAX_TOKENS_PRIORIDADE
+        sync: false
+      - key: AI_MAX_TOKENS_CHAT
+        sync: false
+      - key: AI_CHAT_MAX_POR_HORA
+        sync: false

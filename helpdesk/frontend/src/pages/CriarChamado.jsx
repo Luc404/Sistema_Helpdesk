@@ -5,14 +5,14 @@
 // (rota "/criar-chamado", atrás de RotaProtegida).
 //
 // Três detalhes deste formulário que valem registro:
-//   - "cliente_id" NÃO é enviado. O dono do chamado é deduzido do token
+//   - "cliente_id" NÃO é enviado. O dono do chamado vem da sessão
 //     JWT pelo backend (ticket_service.create_ticket), então não adianta
 //     (e não seria seguro) mandar o id pelo corpo.
 //   - Os campos do formulário guardam TEXTO; a conversão para o que a API
 //     espera (id numérico, lista de ids) acontece só no envio.
 //   - A unidade já vem preenchida com a do usuário logado, e as listas de
 //     <select> são carregadas por três rotas diferentes: /servicos/ e
-//     /unidades/ são públicas, /users/ exige token.
+//     /unidades/ são públicas, /users/ exige sessão.
 
 import { useCallback, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -52,7 +52,7 @@ export const CriarChamado = () => {
   const [enviando, setEnviando] = useState(false);
 
   // Listas que alimentam os <select>. As três rotas vêm do backend:
-  // /servicos/ e /unidades/ são públicas, /users/ exige token.
+  // /servicos/ e /unidades/ são públicas, /users/ exige sessão.
   const carregarServicos = useCallback(() => servicoService.listar(), []);
   const { dados: servicos, carregando: carregandoServicos } = useRequisicao(carregarServicos);
 
@@ -115,7 +115,7 @@ export const CriarChamado = () => {
 
     try {
       // "cliente_id" não é enviado: o backend define o dono do chamado
-      // a partir do token (ticket_service.create_ticket).
+      // a partir da sessão (ticket_service.create_ticket).
       await chamadoService.criar({
         titulo: formData.titulo.trim(),
         descricao: formData.descricao.trim(),

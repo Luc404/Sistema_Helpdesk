@@ -1,57 +1,94 @@
-// ============================================
-// MODAL (componente reutilizável)
-// ============================================
-// Caixa de diálogo simples usada para exibir a lista de chamados de um
-// grupo (Home) e os detalhes de um chamado (ChamadosTecnico).
-//
-// POR QUE NÃO USAR O JS DO BOOTSTRAP
-//   O projeto importa apenas o CSS do Bootstrap (veja main.jsx): o script
-//   "bootstrap.bundle.js" não é carregado. Então o modal não pode depender
-//   de "data-bs-toggle" / "data-bs-dismiss" — ele é aberto e fechado por
-//   estado do React. As classes ".modal show d-block" e ".modal-backdrop"
-//   fazem o visual, que é o mesmo do Bootstrap.
-//
-// FECHAR: clicando no "X", no fundo escuro (backdrop) ou apertando Esc.
+import { useEffect, useId, useRef } from 'react';
 
-import { useEffect } from 'react';
-
-// Props:
-//   titulo   -> texto do cabeçalho
-//   onFechar -> chamada quando o usuário fecha o modal
-//   children -> conteúdo do corpo
 export const Modal = ({ titulo, onFechar, children }) => {
-  // Fecha com a tecla Esc. O listener sai junto com o componente para não
-  // ficar preso ao window depois que o modal some.
+  const dialogoRef = useRef(null);
+  const onFecharRef = useRef(onFechar);
+  const tituloId = useId();
+
   useEffect(() => {
+    onFecharRef.current = onFechar;
+  }, [onFechar]);
+
+  useEffect(() => {
+    const elementoAnterior = document.activeElement;
+    const overflowAnterior = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const focaveis = () =>
+      Array.from(
+        dialogoRef.current?.querySelectorAll(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) || [],
+      );
+
+    (focaveis()[0] || dialogoRef.current)?.focus();
+
     const aoTeclar = (evento) => {
-      if (evento.key === 'Escape') onFechar();
+      if (evento.key === 'Escape') {
+        evento.stopPropagation();
+        onFecharRef.current();
+        return;
+      }
+
+      if (evento.key !== 'Tab') return;
+
+      const elementos = focaveis();
+
+      if (elementos.length === 0) {
+        evento.preventDefault();
+        dialogoRef.current?.focus();
+        return;
+      }
+
+      const primeiro = elementos[0];
+      const ultimo = elementos[elementos.length - 1];
+      const atual = elementos.indexOf(document.activeElement);
+
+      if (evento.shiftKey) {
+        evento.preventDefault();
+        (atual <= 0 ? ultimo : elementos[atual - 1]).focus();
+      } else {
+        evento.preventDefault();
+        (atual === -1 || atual === elementos.length - 1
+          ? primeiro
+          : elementos[atual + 1]
+        ).focus();
+      }
     };
 
     window.addEventListener('keydown', aoTeclar);
 
-    return () => window.removeEventListener('keydown', aoTeclar);
-  }, [onFechar]);
+    return () => {
+      window.removeEventListener('keydown', aoTeclar);
+      document.body.style.overflow = overflowAnterior;
+
+      if (elementoAnterior instanceof HTMLElement) {
+        elementoAnterior.focus();
+      }
+    };
+  }, []);
 
   return (
     <>
-      {/* O "show d-block" deixa o modal visível sem depender do JS do Bootstrap. */}
       <div
+        ref={dialogoRef}
         className="modal fade show d-block"
         tabIndex={-1}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={tituloId}
         onMouseDown={onFechar}
       >
-        {/* stopPropagation: começar o clique dentro da caixa não deve fechá-la
-            (só o clique no fundo, capturado acima, fecha). */}
         <div
           className="modal-dialog modal-dialog-centered modal-lg"
           role="document"
-          onMouseDown={(e) => e.stopPropagation()}
+          onMouseDown={(evento) => evento.stopPropagation()}
         >
           <div className="modal-content">
             <div className="modal-header bg-secondary text-white">
-              <h5 className="modal-title fw-bold">{titulo}</h5>
+              <h5 className="modal-title fw-bold" id={tituloId}>
+                {titulo}
+              </h5>
               <button
                 type="button"
                 className="btn-close btn-close-white"
@@ -65,7 +102,6 @@ export const Modal = ({ titulo, onFechar, children }) => {
         </div>
       </div>
 
-      {/* Fundo escuro atrás do modal. */}
       <div className="modal-backdrop fade show"></div>
     </>
   );

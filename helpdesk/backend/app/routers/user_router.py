@@ -15,8 +15,8 @@
 #     promovesse sozinha a técnico. Agora todas exigem autenticação.
 #   - POST e DELETE: somente ADMIN (a gestão de usuários saiu do TÉCNICO
 #     e passou para o administrador, junto com setores e unidades).
-#   - PUT: o próprio usuário edita os dados pessoais; status e role
-#     só podem ser alterados por um TÉCNICO ou ADMIN.
+#   - PUT: o próprio usuário ou um TÉCNICO edita dados básicos; role, status,
+#     e-mail/senha de terceiros só podem ser alterados por um ADMIN.
 
 from fastapi import APIRouter, Depends, status, HTTPException
 from sqlalchemy.orm import Session
@@ -30,11 +30,13 @@ from app.services import user_service, convidado_service
 # Prefixo de todas as rotas deste arquivo + tag exibida no Swagger.
 router = APIRouter(prefix="/users", tags=["Usuário"])
 
-# Campos que só um TÉCNICO/ADMIN pode alterar em outro usuário.
-# Sem essa trava, qualquer usuário logado poderia se promover a TÉCNICO
-# chamando PUT /users/{seu_id} com {"role": "TECNICO"}.
-CAMPOS_EXCLUSIVOS_DO_TECNICO = {"role", "status"}
-PERFIS_QUE_GERENCIAM_USUARIOS = (RoleEnum.TECNICO, RoleEnum.ADMIN)
+# Campos que só um ADMIN pode alterar em qualquer usuário.
+# Sem essa trava, um TÉCNICO ou o próprio usuário poderia se promover.
+CAMPOS_EXCLUSIVOS_DO_ADMIN = {"role", "status"}
+# E-mail e senha de OUTRO usuário só podem ser alterados por ADMIN;
+# qualquer usuário pode alterar os próprios.
+CAMPOS_DO_PROPRIO_USUARIO = {"email", "senha"}
+PERFIS_QUE_EDITAM_USUARIOS = (RoleEnum.TECNICO, RoleEnum.ADMIN)
 
 
 # ----------------------------------------------------------
@@ -133,7 +135,8 @@ async def update(user_id: int, user: UserUpdate, db: Session = Depends(get_db),
                  current_user: User = Depends(get_current_user)):
     """
     FUNCIONALIDADE: Edita os dados de um usuário.
-    Acesso: o próprio usuário (dados pessoais) ou um TÉCNICO/ADMIN (tudo).
+    Acesso: o próprio usuário ou TÉCNICO edita dados básicos; role, status e
+    e-mail/senha de terceiros são exclusivos de ADMIN.
 
     Parâmetro de URL:
       - user_id (int): id do usuário a ser editado.
@@ -147,34 +150,47 @@ async def update(user_id: int, user: UserUpdate, db: Session = Depends(get_db),
       - Campos vazios ("") ou null NÃO sobrescrevem o valor atual.
       - Se o body vier totalmente vazio {} -> erro 422
         ("Envie ao menos um campo para editar").
-      - "role" e "status" SÓ são aceitos quando quem chama é TÉCNICO/ADMIN.
-        Sem isso, um usuário comum poderia se auto-promover.
+      - "role", "status" e e-mail/senha de terceiros SÓ são aceitos quando
+        quem chama é ADMIN. Sem isso, um técnico poderia assumir outra conta.
 
     Respostas:
       200 → usuário atualizado.
       401 → não autenticado.
-      403 → tentou alterar "role"/"status" sem ser técnico/admin.
+      403 → tentou alterar "role"/"status" sem ser admin.
       404 → usuário não encontrado.
       422 → body sem nenhum campo válido.
     """
     # Sem esta linha, qualquer pessoa trocaria o id e editaria o cadastro alheio.
-    if current_user.id != user_id and current_user.role not in PERFIS_QUE_GERENCIAM_USUARIOS:
+    if current_user.id != user_id and current_user.role not in PERFIS_QUE_EDITAM_USUARIOS:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Você só pode editar o próprio usuário",
         )
 
     # Trava de privilégio: "role" e "status" são recusados (403) quando quem
-    # chama não é técnico/admin. Sem isso, um usuário comum poderia se
-    # auto-promover com PUT /users/{seu_id} e {"role": "TECNICO"}.
-    if current_user.role not in PERFIS_QUE_GERENCIAM_USUARIOS:
-        enviados = user.model_dump(exclude_unset=True)
-        indevidos = CAMPOS_EXCLUSIVOS_DO_TECNICO & enviados.keys()
+    # chama não é ADMIN. Um técnico pode editar dados básicos, mas não
+    # promover a si mesmo nem a outro usuário.
+    enviados = user.model_dump(exclude_unset=True)
+
+    if current_user.role != RoleEnum.ADMIN:
+        alvo = user_service.get_user(db, user_id)
+
+        if alvo.role == RoleEnum.ADMIN:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Apenas administradores podem editar Administradores",
+            )
+
+        indevidos = set(CAMPOS_EXCLUSIVOS_DO_ADMIN)
+        if user_id != current_user.id:
+            indevidos |= CAMPOS_DO_PROPRIO_USUARIO
+
+        indevidos &= enviados.keys()
 
         if indevidos:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail=f"Apenas técnicos podem alterar: {', '.join(sorted(indevidos))}",
+                detail=f"Você não pode alterar: {', '.join(sorted(indevidos))}",
             )
 
     return user_service.update_user(db, user_id, user)

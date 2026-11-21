@@ -11,14 +11,15 @@ O projeto é dividido em duas aplicações:
 - `backend/`: API FastAPI, regras de negócio, banco de dados e integração com IA.
 - `frontend/`: aplicação React consumida pelo navegador.
 
-A comunicação acontece por HTTP/JSON, com autenticação JWT no header
-`Authorization: Bearer <token>`. Há também login Google via OAuth 2.0/PKCE e
+A comunicação acontece por HTTP/JSON com sessão em cookies HttpOnly. O JWT
+também é devolvido no corpo do login apenas para compatibilidade com clientes
+antigos; o frontend atual não o persiste. Há login Google via OAuth 2.0/PKCE e
 dois canais WebSocket: `/ws/tickets` para o painel administrativo e `/ws/chat`
 para a sala geral e as conversas em grupo.
 
 ```text
 React (services/)
-   │  axios + token JWT
+   │  axios + cookies HttpOnly (withCredentials)
    ▼
 FastAPI (routers/)
    │  valida com schemas/
@@ -31,7 +32,7 @@ Banco de dados
 Services de IA ──> provedor compatível com OpenAI
                └─> fallback local (regras/base de conhecimento)
 
-OAuth Google ──> /auth/google/login → /auth/google/callback → JWT
+OAuth Google ──> /auth/google/login → /auth/google/callback → cookies HttpOnly
 SMTP ────────> e-mail de redefinição de senha
 WebSocket ───> /ws/tickets (admin) e /ws/chat (geral/grupos)
 ```
@@ -40,19 +41,23 @@ WebSocket ───> /ws/tickets (admin) e /ws/chat (geral/grupos)
 
 ### 2.1. Ponto de entrada: `backend/app/main.py`
 
-A ordem de inicialização é importante:
+A inicialização foi movida para o `lifespan` do FastAPI, então nada de banco
+acontece no import do módulo:
 
 1. Importa o `engine`, a `Base` e todos os models, incluindo `mensagem_chat`,
    `contato`, `grupo_conversa`, `grupo_participantes` e `grupo_mensagens`.
-2. Executa `Base.metadata.create_all()`, que cria tabelas que ainda não existem.
+2. Valida a `SECRET_KEY` e executa `Base.metadata.create_all()`, que cria tabelas
+   que ainda não existem.
 3. Executa migrações leves:
    - `garantir_coluna_setor`: adiciona `users.setor_id` em bancos antigos;
    - lotação/área de atuação em `users` e `convidados`;
    - `users.google_sub` e seu índice único;
+   - `users.sessao_version`, usado na revogação de sessões;
+   - índice único de `ticket_copias(ticket_id, user_id)`;
    - `garantir_colunas_prioridade_ia`: auditoria da IA em `tickets`;
    - `garantir_role_admin`: adiciona `ADMIN` ao enum `user_role` no PostgreSQL.
 4. Executa o seed idempotente (`app/seed.py`).
-5. Cria a aplicação FastAPI, configura CORS e registra os routers.
+5. Configura CORS a partir de `settings.cors_origins` e registra os routers.
 
 O projeto não usa Alembic. Por isso, **adicionar uma coluna no model não altera
 um banco que já existe**. Toda coluna nova precisa de uma função de migração
@@ -66,11 +71,16 @@ de execução. Na prática, rode o `uvicorn` de dentro de `backend/` para que o
 
 Grupos de configuração:
 
-- Autenticação: `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`.
+- Autenticação: `SECRET_KEY`, `ALGORITHM`, `ACCESS_TOKEN_EXPIRE_MINUTES`,
+  `SESSION_COOKIE_NAME`, `REFRESH_COOKIE_NAME`, `AUTH_COOKIE_SECURE`,
+  `SESSION_COOKIE_SAMESITE`, `REFRESH_TOKEN_EXPIRE_MINUTES`, `sessao_version`.
 - Banco: `DATABASE_URL`.
 - Recuperação de senha: `PASSWORD_RESET_EXPIRE_MINUTES`,
   `SENHA_MINIMO_CARACTERES`, `FRONTEND_URL`.
-- Administrador temporário: `MASTER_KEY`, `ADMIN_EMAIL`.
+- Seed/admin: `ADMIN_EMAIL`, `ADMIN_PASSWORD`; `MASTER_KEY` permanece vazia por
+  padrão e o login por chave mestre responde `503`.
+- Rede: `CORS_ORIGINS`, `WS_ALLOWED_ORIGINS`.
+- Rate limit: `REDIS_URL` com fallback local quando vazio.
 - Google OAuth: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
   `GOOGLE_REDIRECT_URI`, `GOOGLE_ALLOWED_DOMAIN`,
   `GOOGLE_OAUTH_COOKIE_SECURE`.
@@ -104,7 +114,11 @@ Cada model representa uma tabela.
 - `grupo_conversa.py`: `GrupoConversa`, `GrupoParticipante` e
   `GrupoMensagem` para conversas em grupo.
 
-`User` também possui `google_sub` para vincular contas autenticadas pelo Google.
+`User` também possui `google_sub` para vincular contas autenticadas pelo Google
+e `sessao_version` para invalidar tokens antigos após refresh/logout.
+
+`TicketCopia` possui `UniqueConstraint(ticket_id, user_id)`, com migração
+idempotente em `main.py`, para impedir cópias duplicadas.
 
 O model `Ticket` tem duas relações com `User` (`cliente` e `tecnico`). Por isso
 as consultas que fazem JOIN com usuários precisam usar `aliased(User)` para
@@ -132,9 +146,18 @@ Os schemas Pydantic validam a entrada e definem a saída da API.
 backend. `TicketUpdate` também não possui; os campos editáveis são título,
 descrição, status, técnico, serviço, unidade e tipo de problema.
 
+Validações aplicadas nos schemas:
+
+- senha com no mínimo `settings.SENHA_MINIMO_CARACTERES`;
+- `titulo` entre 3 e 200 caracteres;
+- `descricao` entre 5 e 5000 caracteres;
+- `tipo_problema` limitado a `duvida` ou `defeito`.
+
 `TicketDetalheResponse` é usado por `GET /tickets/detalhes` e devolve nomes já
 resolvidos (`cliente_nome`, `servico_nome`, `unidade_nome`, `tecnico_nome`),
-evitando várias requisições no frontend.
+evitando várias requisições no frontend. As duas rotas de listagem aceitam
+`pagina`, `por_pagina` e `status` opcional, e devolvem o total no header
+`X-Total-Count`.
 
 ### 2.6. Services: `backend/app/services/`
 
@@ -143,10 +166,12 @@ decidir regras complexas.
 
 #### `ticket_service.py`
 
-- `query_visiveis`: regra central de visibilidade.
+- `query_visiveis`: regra central de visibilidade, com filtro opcional de
+  `status`.
   - `TECNICO` e `ADMIN` veem todos.
   - `USUARIO` vê os que abriu e os que está em cópia.
-- `get_tickets` e `get_tickets_detalhe`: listagens.
+- `get_tickets`, `get_tickets_detalhe`, `contar_tickets_visiveis` e
+  `get_resumo`: listagem paginada, total e contadores agregados.
 - `create_ticket`: recebe um `ResultadoPrioridade` já calculado e persiste o
   ticket com os campos de auditoria.
 - `update_ticket`: atualização parcial; remove defensivamente qualquer tentativa
@@ -197,22 +222,28 @@ confiança e corta a justificativa.
   PKCE, verifica `email_verified`, aplica `GOOGLE_ALLOWED_DOMAIN` e vincula o
   `google_sub` ao usuário.
 - `password_reset_token_service.py`: gera token, monta o link com
-  `FRONTEND_URL`, envia por e-mail e valida expiração/uso único.
+  `FRONTEND_URL`, envia por e-mail e valida expiração/uso único. Usa
+  `flush` → envio → `commit` para não deixar token ativo se o SMTP falhar.
 - `email_service.py`: monta o HTML do e-mail e envia via SMTP; sem configuração
-  válida, hoje apenas imprime o link no log (ver relatório de pendências).
+  válida, falha com `503` e nunca registra o token. O service de reset captura
+  essa falha e mantém a resposta pública neutra.
+- `rate_limit_service.py`: limita requisições por usuário usando Redis quando
+  `REDIS_URL` está preenchido e fallback local em memória quando não está.
 - `chat_service.py`, `grupo_service.py` e `contato_service.py`: persistência e
   regras da sala geral, dos grupos e da lista de contatos.
-- `websocket_manager.py`: mantém conexões por chave `geral` ou `grupo:<id>` e
-  faz broadcast separado por sala.
+- `websocket_manager.py`: mantém conexões por chave `geral` ou `grupo:<id>`,
+  revalida participação antes de cada broadcast de grupo e notifica o router
+  quando um participante sai.
 
 ### 2.7. Routers: `backend/app/routers/`
 
 Cada arquivo agrupa endpoints de um recurso.
 
-- `auth_router.py`: cadastro, login, chave mestre, Google OAuth, recuperação e
-  validação de token de reset.
-- `ticket_router.py`: CRUD de chamados.
-- `ai_router.py`: status da IA e chat.
+- `auth_router.py`: cadastro, login por senha/cookies, chave mestre desativada
+  por padrão, Google OAuth, refresh/logout, recuperação e validação de token de
+  reset.
+- `ticket_router.py`: CRUD de chamados, paginação, filtro por status e resumo.
+- `ai_router.py`: status da IA e chat com rate limit.
 - `chat_router.py`, `contato_router.py`, `grupo_router.py`: conversas internas.
 - `user_router.py`, `servico_router.py`, `unidade_router.py`,
   `setor_router.py`, `ticket_copia_router.py`, `convidado_router.py`.
@@ -228,23 +259,29 @@ A rota `POST /tickets/` faz o seguinte:
 A rota `POST /ai/chat`:
 
 1. Exige usuário autenticado.
-2. Aplica rate limit em memória por usuário.
+2. Aplica rate limit por usuário via `rate_limit_service`.
 3. Se `ticket_id` for enviado, valida com `can_access`.
 4. Limita o histórico e chama `ai_service.responder_chat`.
 
 ### 2.8. Dependências e segurança
 
-- `dependencies.py`: `get_current_user` lê o JWT e valida o usuário ativo;
-  `require_roles` restringe rotas por papel.
-- `security.py`: hash de senha e criação/decodificação de JWT.
+- `dependencies.py`: `get_current_user` lê o JWT do cookie `helpdesk_access` (ou
+  do header Bearer, para compatibilidade), valida assinatura, `sub`, `ver`,
+  `tipo` e usuário ativo; `require_roles` restringe rotas por papel.
+- `security.py`: hash de senha, criação/decodificação de JWT de acesso e refresh.
+- `auth_router.py`: emite cookies HttpOnly, renova via `/auth/refresh` e revoga
+  a sessão em `/auth/logout` incrementando `sessao_version`.
 - `google_auth_service.py`: OAuth com `state`, PKCE S256, cookie assinado com
-  `SECRET_KEY` e allowlist opcional de domínio.
+  `SECRET_KEY` e allowlist opcional de domínio. O callback devolve cookies e
+  redireciona para `#sucesso=1`, sem token na URL.
 - `ws_router.py`: `/ws/tickets` é exclusivo de `ADMIN`; `/ws/chat` aceita
-  qualquer usuário ativo e valida participação quando `grupo_id` é informado.
-- `websocket_manager.py`: mantém as conexões por sala e envia atualizações.
+  qualquer usuário ativo, valida participação quando `grupo_id` é informado e
+  rejeita `Origin` inválido com `1008`.
+- `websocket_manager.py`: mantém as conexões por sala, revalida membership e
+  envia atualizações.
 
-O relatório `docs/RELATORIO_PENDENCIAS.md` lista os pontos de segurança que
-ainda precisam ser corrigidos antes de produção.
+O relatório `docs/RELATORIO_PENDENCIAS.md` registra as correções de segurança e
+as pendências que dependem de credenciais externas.
 
 ### 2.9. Seed: `backend/app/seed.py`
 
@@ -252,10 +289,12 @@ Executa em toda inicialização, mas é idempotente. Garante:
 
 - unidade `Matriz`;
 - setor `Suporte de TI`;
-- administrador fixo (`ADMIN_EMAIL`) com senha igual à `MASTER_KEY`;
-- técnicos lotados no setor de suporte.
+- administrador `ADMIN_EMAIL` com senha de `ADMIN_PASSWORD`, sem sobrescrever
+  uma senha já definida;
+- técnicos lotados no setor de suporte apenas quando ainda não têm setor.
 
-O fluxo de chave mestre é temporário e está documentado no próprio código.
+O fluxo de chave mestre está desativado por padrão: com `MASTER_KEY` vazia,
+`POST /auth/master-key` responde `503`.
 
 ## 3. Fluxo da prioridade automática
 
@@ -336,11 +375,14 @@ O histórico enviado pelo frontend é limitado no backend:
 
 ### 5.2. Comunicação com a API
 
-`src/services/api.ts` cria a instância do axios, injeta o token em todas as
-requisições e trata 401. O endereço vem de `VITE_API_URL`.
+`src/services/api.ts` cria a instância do axios com `withCredentials: true`,
+ renova a sessão uma única vez em caso de `401` via `/auth/refresh` e redireciona
+para o login se a renovação falhar. O endereço vem de
+`src/services/config.ts`, que deriva tudo de `VITE_API_URL`.
 
 `chamadoService.ts` concentra as chamadas de chamados. A criação usa timeout de
-25 segundos porque a classificação por IA pode levar alguns segundos.
+25 segundos porque a classificação por IA pode levar alguns segundos. A listagem
+usa `listarPaginado(pagina, porPagina, detalhado, status)` e `resumo()`.
 
 `iaService.ts` chama `/ai/chat` com timeout de 30 segundos e consulta
 `/ai/status`.
@@ -375,8 +417,10 @@ grupo por e-mails/contatos, adição e remoção de contato, participantes, sair
 do grupo e o botão “Sair das conversas”.
 
 `frontend/src/services/chatService.ts` centraliza REST e WebSocket. A URL do
-WebSocket é derivada de `VITE_API_URL`, convertendo `http` em `ws` e `https`
-em `wss`, e aceita o parâmetro opcional `grupo_id`.
+WebSocket é derivada de `VITE_API_URL` em `services/config.ts`, convertendo
+`http` em `ws` e `https` em `wss`, e aceita o parâmetro opcional `grupo_id`. A
+autenticação vem do cookie HttpOnly; nenhum token é colocado na query string.
+A reconexão usa backoff exponencial com teto de 30 s e para no código `1008`.
 
 Diferente do Chat IA, as mensagens aqui são persistidas no backend em
 `mensagens_chat` e `grupo_mensagens`.
@@ -472,6 +516,8 @@ grupo_mensagens
 # Frontend (raiz)
 npm ci
 npm run lint
+npm run typecheck
+npm test
 npm run build
 
 # Backend
@@ -482,7 +528,7 @@ PYTHONDONTWRITEBYTECODE=1 python -m compileall -q app
 uvicorn app.main:app --reload
 ```
 
-Checklist completo, comandos de integração e pendências:
+Checklist completo, comandos de integração e pendências externas:
 `docs/RELATORIO_PENDENCIAS.md`.
 
 Testes manuais recomendados no Swagger:
@@ -495,14 +541,13 @@ Testes manuais recomendados no Swagger:
 
 ## 10. Limitações conhecidas
 
-- Não há suíte automatizada de testes no repositório.
-- O rate limit do chat IA é em memória e não é compartilhado entre múltiplos
-  workers.
+- O rate limit do chat IA usa Redis quando configurado; sem `REDIS_URL`, o
+  fallback em memória não é compartilhado entre múltiplos workers.
 - O histórico do **Chat IA** não é persistido; recarregar a página limpa a
   conversa. As **Conversas internas** são persistidas em banco.
 - Conexões WebSocket também vivem no processo; use Redis/pub-sub ou sticky
   sessions em deploy com múltiplos workers.
 - A busca na base de conhecimento é por palavras, não por embeddings.
-- O fluxo de chave mestre do administrador é temporário e deve ser removido.
-- Google OAuth e envio de e-mail dependem de credenciais ainda não preenchidas
-  em `backend/.env`.
+- O fluxo de chave mestre está desativado por padrão e pode ser removido.
+- Google OAuth, SMTP e IA generativa dependem de credenciais externas; sem elas,
+  o sistema opera com login por senha, reset sem envio e fallback local.

@@ -4,7 +4,6 @@
 # Expõe o chatbot de dúvidas e o status da IA.
 # A prioridade dos chamados é definida na própria rota POST /tickets.
 
-from time import time
 from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -21,11 +20,9 @@ from app.schemas.ai_schema import (
     ChatResponse,
     IAStatusResponse,
 )
-from app.services import ai_service, ticket_service
+from app.services import ai_service, rate_limit_service, ticket_service
 
 router = APIRouter(prefix="/ai", tags=["Inteligência Artificial"])
-
-_ACESSOS_POR_USUARIO: dict[int, list[float]] = {}
 
 
 def _valor_enum(valor):
@@ -40,22 +37,17 @@ def _nome_provedor() -> str:
 
 
 def _verificar_limite(user_id: int) -> None:
-    agora = time()
-    marcas = [
-        marca
-        for marca in _ACESSOS_POR_USUARIO.get(user_id, [])
-        if agora - marca < 3600
-    ]
+    permitido = rate_limit_service.verificar_e_registrar(
+        chave=f"ai_chat:user:{user_id}",
+        limite=settings.AI_CHAT_MAX_POR_HORA,
+        janela_segundos=3600,
+    )
 
-    if len(marcas) >= settings.AI_CHAT_MAX_POR_HORA:
-        _ACESSOS_POR_USUARIO[user_id] = marcas
+    if not permitido:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,
             detail="Limite de mensagens por hora atingido. Tente novamente mais tarde.",
         )
-
-    marcas.append(agora)
-    _ACESSOS_POR_USUARIO[user_id] = marcas
 
 
 def _montar_contexto_chamado(ticket) -> dict:

@@ -11,7 +11,7 @@ from fastapi import HTTPException
 
 from app.models.servico import Servico
 from app.models.setor import Setor
-from app.models.ticket import Ticket
+from app.models.ticket import Ticket, StatusEnum
 from app.models.unidade import Unidade
 from app.models.user import User, RoleEnum
 from app.models.ticket_copia import TicketCopia
@@ -27,7 +27,7 @@ def get_ticket(db: Session, ticket_id: int) -> Ticket:
     return ticket
 
 
-def query_visiveis(db: Session, current_user: User):
+def query_visiveis(db: Session, current_user: User, status=None):
     """Monta a query de tickets que o usuário logado pode enxergar.
 
     Fica em uma função à parte para que `get_tickets` e `get_tickets_detalhe`
@@ -39,31 +39,68 @@ def query_visiveis(db: Session, current_user: User):
     """
     query = db.query(Ticket)
 
-    if current_user.role in (RoleEnum.TECNICO, RoleEnum.ADMIN):
+    if current_user.role not in (RoleEnum.TECNICO, RoleEnum.ADMIN):
+        ticket_ids_em_copia = [
+            c.ticket_id
+            for c in db.query(TicketCopia.ticket_id).filter(
+                TicketCopia.user_id == current_user.id
+            )
+        ]
+
+        query = query.filter(
+            (Ticket.cliente_id == current_user.id)
+            | (Ticket.id.in_(ticket_ids_em_copia))
+        )
+
+    if status is not None:
+        query = query.filter(Ticket.status == status)
+
+    return query
+
+
+def _paginar(query, pagina: int | None, por_pagina: int | None):
+    if pagina is None and por_pagina is None:
         return query
 
-    # Ids dos tickets onde o usuário atual aparece em cópia.
-    ticket_ids_em_copia = [
-        c.ticket_id
-        for c in db.query(TicketCopia.ticket_id).filter(TicketCopia.user_id == current_user.id)
-    ]
-
-    return query.filter(
-        (Ticket.cliente_id == current_user.id) | (Ticket.id.in_(ticket_ids_em_copia))
-    )
+    pagina = max(pagina or 1, 1)
+    por_pagina = por_pagina or 10
+    return query.offset((pagina - 1) * por_pagina).limit(por_pagina)
 
 
-def get_tickets(db: Session, current_user: User) -> list[Ticket]:
-    """Lista os tickets (com ids) visíveis para o usuário, mais recentes primeiro."""
-    return (
-        query_visiveis(db, current_user)
-        .order_by(Ticket.data_criacao.desc())
-        .all()
-    )
+def contar_tickets_visiveis(db: Session, current_user: User, status=None) -> int:
+    return query_visiveis(db, current_user, status).count()
 
 
-def get_tickets_detalhe(db: Session, current_user: User) -> list[dict]:
-    """Lista os tickets visíveis já com os NOMES de cliente, técnico, serviço e unidade.
+def get_resumo(db: Session, current_user: User) -> dict:
+    query = query_visiveis(db, current_user)
+    return {
+        "total": query.count(),
+        "abertos": query.filter(Ticket.status == StatusEnum.ABERTO).count(),
+        "em_andamento": query.filter(Ticket.status == StatusEnum.EM_ANDAMENTO).count(),
+        "concluidos": query.filter(Ticket.status == StatusEnum.CONCLUIDO).count(),
+    }
+
+
+def get_tickets(
+    db: Session,
+    current_user: User,
+    pagina: int | None = None,
+    por_pagina: int | None = None,
+    status=None,
+) -> list[Ticket]:
+    """Lista os tickets visíveis; sem paginação devolve todos."""
+    query = query_visiveis(db, current_user, status).order_by(Ticket.data_criacao.desc())
+    return _paginar(query, pagina, por_pagina).all()
+
+
+def get_tickets_detalhe(
+    db: Session,
+    current_user: User,
+    pagina: int | None = None,
+    por_pagina: int | None = None,
+    status=None,
+) -> list[dict]:
+    """Lista os tickets visíveis com NOMES resolvidos; sem paginação devolve todos.
 
     Usa o JOIN do SQLAlchemy para trazer os nomes em uma única consulta,
     evitando o problema de N+1 (uma requisição por chamado) no backend.
@@ -76,7 +113,7 @@ def get_tickets_detalhe(db: Session, current_user: User) -> list[dict]:
     tecnico = aliased(User)
 
     linhas = (
-        query_visiveis(db, current_user)
+        query_visiveis(db, current_user, status)
         .join(cliente, Ticket.cliente_id == cliente.id)
         .join(Servico, Ticket.servico_id == Servico.id)
         .join(Unidade, Ticket.unidade_id == Unidade.id)
@@ -89,8 +126,9 @@ def get_tickets_detalhe(db: Session, current_user: User) -> list[dict]:
         # unpack "for t, cli, ... in linhas" quebraria.
         .with_entities(Ticket, cliente, Servico, Unidade, tecnico, Setor)
         .order_by(Ticket.data_criacao.desc())
-        .all()
     )
+
+    linhas = _paginar(linhas, pagina, por_pagina).all()
 
     tickets = []
 
@@ -146,6 +184,16 @@ def create_ticket(
     - A prioridade vem da classificação automática (IA ou fallback).
     - Cria também os registros de cópia caso `copia_user_ids` seja enviado.
     """
+    copia_ids = data.copia_user_ids or []
+
+    if copia_ids:
+        if len(set(copia_ids)) != len(copia_ids):
+            raise HTTPException(status_code=409, detail="Usuário já está em cópia neste ticket")
+
+        encontrados = db.query(User.id).filter(User.id.in_(copia_ids)).all()
+        if len(encontrados) != len(set(copia_ids)):
+            raise HTTPException(status_code=404, detail="Usuário não encontrado")
+
     ticket = Ticket(
         titulo=data.titulo,
         descricao=data.descricao,
@@ -168,7 +216,7 @@ def create_ticket(
 
     # Um registro de cópia por id enviado. O acesso ao ticket já foi
     # garantido pelo router antes de chegar aqui.
-    for user_id in data.copia_user_ids or []:
+    for user_id in copia_ids:
         db.add(TicketCopia(ticket_id=ticket.id, user_id=user_id))
 
     db.commit()

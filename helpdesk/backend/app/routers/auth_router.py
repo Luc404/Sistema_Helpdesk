@@ -3,7 +3,8 @@
 # ============================================
 # Grupo de rotas responsável por:
 #   - Cadastro (register)
-#   - Login (gera token JWT usado nas demais rotas protegidas)
+#   - Login (gera tokens JWT e cookies usados nas demais rotas protegidas)
+#   - Refresh e logout (renovação e revogação da sessão)
 #   - Consulta do usuário logado (me)
 #   - Recuperação de senha (forgot-password / reset-password)
 #
@@ -11,8 +12,8 @@
 
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
-from fastapi.responses import RedirectResponse
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi.responses import JSONResponse, RedirectResponse
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -26,7 +27,7 @@ from app.schemas.user_schema import (
     TokenResponse,
     MasterKeyLogin,
 )
-from app.security import create_access_token
+from app.security import criar_access_token, criar_refresh_token, decode_token
 from app.schemas.password_reset_token_schema import (
     PasswordResetRequest,
     PasswordResetResponse,
@@ -38,17 +39,85 @@ from app.services import (
     password_reset_token_service,
     convidado_service,
     google_auth_service,
+    rate_limit_service,
 )
 from app.services.google_auth_service import GoogleAuthError
 
 router = APIRouter(prefix="/auth", tags=["Autenticação"])
 
 
+def _limitar_tentativa(
+    request: Request, acao: str, identificador: str, limite: int, janela_segundos: int
+) -> None:
+    ip = request.client.host if request.client else "desconhecido"
+    chave = f"auth:{acao}:{ip}:{identificador}"
+
+    if not rate_limit_service.verificar_e_registrar(chave, limite, janela_segundos):
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Muitas tentativas. Aguarde alguns instantes.",
+        )
+
+
+def _definir_cookies_sessao(resposta: Response, usuario: User, access_token: str | None = None) -> str:
+    access_token = access_token or criar_access_token(usuario)
+    refresh_token = criar_refresh_token(usuario)
+
+    resposta.set_cookie(
+        settings.SESSION_COOKIE_NAME,
+        access_token,
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=settings.AUTH_COOKIE_SECURE,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+        path="/",
+    )
+    resposta.set_cookie(
+        settings.REFRESH_COOKIE_NAME,
+        refresh_token,
+        max_age=settings.REFRESH_TOKEN_EXPIRE_MINUTES * 60,
+        httponly=True,
+        secure=settings.AUTH_COOKIE_SECURE,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+        path="/",
+    )
+    return access_token
+
+
+def _limpar_cookies_sessao(resposta: Response) -> None:
+    resposta.delete_cookie(
+        settings.SESSION_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=settings.AUTH_COOKIE_SECURE,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+    )
+    resposta.delete_cookie(
+        settings.REFRESH_COOKIE_NAME,
+        path="/",
+        httponly=True,
+        secure=settings.AUTH_COOKIE_SECURE,
+        samesite=settings.SESSION_COOKIE_SAMESITE,
+    )
+
+
+def _resposta_credenciais_invalidas() -> JSONResponse:
+    resposta = JSONResponse(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        content={"detail": "Não foi possível validar as credenciais"},
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    _limpar_cookies_sessao(resposta)
+    return resposta
+
+
 # ----------------------------------------------------------
 # ROTA: POST /auth/register  ->  Cadastro de usuário
 # ----------------------------------------------------------
 @router.post("/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED)
-async def register(user: UserCreate, db: Session = Depends(get_db)):
+async def register(
+    request: Request, user: UserCreate, db: Session = Depends(get_db)
+):
     """
     FUNCIONALIDADE: Cadastra um novo usuário (equivalente a POST /users/).
 
@@ -78,6 +147,8 @@ async def register(user: UserCreate, db: Session = Depends(get_db)):
       409 → e-mail já cadastrado.
       422 → body inválido (ex.: e-mail mal formatado).
     """
+    _limitar_tentativa(request, "register", user.email, 5, 300)
+
     # Lê o convite SEM consumir: se a criação do usuário falhar (409), o
     # convite em aberto não pode ser descartado — o ADMIN ainda vai querer
     # que este funcionário consiga se cadastrar depois.
@@ -102,31 +173,35 @@ async def register(user: UserCreate, db: Session = Depends(get_db)):
 # ROTA: POST /auth/login  ->  Login (obter token)
 # ----------------------------------------------------------
 @router.post("/login", response_model=TokenResponse)
-async def login(data: UserLogin, db: Session = Depends(get_db)):
+async def login(
+    request: Request, data: UserLogin, response: Response, db: Session = Depends(get_db)
+):
     """
-    FUNCIONALIDADE: Autentica o usuário e devolve o token de acesso.
+    FUNCIONALIDADE: Autentica o usuário e estabelece a sessão em cookies HttpOnly.
 
     Body esperado (JSON):
         { "email": "lucas@teste.com", "senha": "123456" }
 
     O que acontece por dentro:
       1. user_service.authenticate_user verifica e-mail e senha (hash).
-      2. Se válido, gera um token JWT contendo o id do usuário no campo "sub".
-      3. Retorna o token + os dados do usuário.
+      2. Se válido, gera access/refresh JWT com "sub" e "ver" (versão da sessão).
+      3. Retorna o access_token no JSON e ambos nos cookies HttpOnly.
 
     Como usar o token:
       - Nas rotas protegidas, envie no header:
           Authorization: Bearer <access_token>
-      - O Swagger já tem o botão "Authorize" para isso.
+      - Ou deixe o navegador enviar o cookie de sessão automaticamente.
 
     Respostas:
-      200 → { access_token, token_type, user }.
+      200 → { access_token, token_type, user } + cookies de sessão.
       401 → e-mail ou senha incorretos.
       403 → usuário inativo.
     """
+    _limitar_tentativa(request, "login", data.email, 10, 300)
+
     user = user_service.authenticate_user(db, data.email, data.senha)
-    # O "sub" do token guarda o id do usuário autenticado.
-    token = create_access_token({"sub": str(user.id)})
+    # Os tokens guardam o id do usuário e a versão da sessão para revogação.
+    token = _definir_cookies_sessao(response, user)
     return TokenResponse(access_token=token, user=user)
 
 
@@ -134,7 +209,9 @@ async def login(data: UserLogin, db: Session = Depends(get_db)):
 # ROTA: POST /auth/master-key  ->  Login do administrador (chave mestre)
 # ----------------------------------------------------------
 @router.post("/master-key", response_model=TokenResponse)
-async def login_master_key(data: MasterKeyLogin, db: Session = Depends(get_db)):
+async def login_master_key(
+    request: Request, data: MasterKeyLogin, response: Response, db: Session = Depends(get_db)
+):
     """
     FUNCIONALIDADE: Autentica a conta fixa de administrador usando a chave mestre.
 
@@ -143,8 +220,8 @@ async def login_master_key(data: MasterKeyLogin, db: Session = Depends(get_db)):
 
     O que acontece por dentro:
       1. Compara a chave digitada com settings.MASTER_KEY (se diferente -> 401).
-      2. Busca a conta ADMIN fixa (settings.ADMIN_EMAIL, criada pelo seed).
-      3. Se válida, gera um token JWT e devolve os dados do administrador.
+       2. Busca a conta ADMIN fixa (settings.ADMIN_EMAIL, criada pelo seed).
+      3. Se válida, gera tokens JWT, cookies de sessão e devolve o administrador.
 
     FLUXO TEMPORÁRIO: esta rota é a porta de entrada provisória do perfil
     ADMIN, enquanto não existe um primeiro acesso oficial (convite por
@@ -157,6 +234,8 @@ async def login_master_key(data: MasterKeyLogin, db: Session = Depends(get_db)):
       401 → chave mestre incorreta.
       403 → conta de administrador inativa.
     """
+    _limitar_tentativa(request, "master-key", "admin", 5, 300)
+
     # A mesma mensagem para chave vazia/errada: não entregar pistas.
     if not data.chave.strip() or data.chave != settings.MASTER_KEY:
         raise HTTPException(
@@ -178,8 +257,60 @@ async def login_master_key(data: MasterKeyLogin, db: Session = Depends(get_db)):
     if admin.status != StatusEnum.ATIVO:
         raise HTTPException(status_code=403, detail="Usuário inativo")
 
-    token = create_access_token({"sub": str(admin.id)})
+    token = _definir_cookies_sessao(response, admin)
     return TokenResponse(access_token=token, user=admin)
+
+
+@router.post("/refresh", response_model=TokenResponse)
+async def refresh(request: Request, response: Response, db: Session = Depends(get_db)):
+    _limitar_tentativa(request, "refresh", "sessao", 30, 300)
+
+    payload = decode_token(request.cookies.get(settings.REFRESH_COOKIE_NAME, ""), "refresh")
+
+    if payload is None or "sub" not in payload or "ver" not in payload:
+        return _resposta_credenciais_invalidas()
+
+    try:
+        user_id = int(payload["sub"])
+        versao = int(payload["ver"])
+    except (TypeError, ValueError):
+        return _resposta_credenciais_invalidas()
+
+    usuario = db.query(User).filter(User.id == user_id, User.status == StatusEnum.ATIVO).first()
+
+    if usuario is None or versao != usuario.sessao_version:
+        return _resposta_credenciais_invalidas()
+
+    token = _definir_cookies_sessao(response, usuario)
+    return TokenResponse(access_token=token, user=usuario)
+
+
+@router.post("/logout")
+async def logout(request: Request, db: Session = Depends(get_db)):
+    token = (
+        request.cookies.get(settings.SESSION_COOKIE_NAME)
+        or request.cookies.get(settings.REFRESH_COOKIE_NAME)
+    )
+    payload = None
+
+    if token:
+        payload = decode_token(token, "access") or decode_token(token, "refresh")
+
+    if payload is not None and payload.get("sub") is not None:
+        try:
+            user_id = int(payload["sub"])
+        except (TypeError, ValueError):
+            user_id = None
+
+        if user_id is not None:
+            usuario = db.get(User, user_id)
+            if usuario is not None:
+                usuario.sessao_version = (usuario.sessao_version or 0) + 1
+                db.commit()
+
+    resposta = JSONResponse(content={"mensagem": "Sessão encerrada."})
+    _limpar_cookies_sessao(resposta)
+    return resposta
 
 
 @router.get("/google/status")
@@ -213,11 +344,11 @@ async def google_login():
 async def google_callback(request: Request, db: Session = Depends(get_db)):
     destino = f"{settings.FRONTEND_URL.rstrip('/')}/auth/google/callback"
 
-    def redirecionar(mensagem_erro: str | None = None, token: str | None = None):
+    def redirecionar(mensagem_erro: str | None = None):
         fragmento = (
             f"erro={quote(mensagem_erro, safe='')}"
             if mensagem_erro
-            else f"access_token={quote(token or '', safe='')}"
+            else "sucesso=1"
         )
         resposta = RedirectResponse(f"{destino}#{fragmento}", status_code=302)
         resposta.delete_cookie(google_auth_service.cookie_nome(), path="/auth/google")
@@ -236,8 +367,9 @@ async def google_callback(request: Request, db: Session = Depends(get_db)):
     except GoogleAuthError as erro:
         return redirecionar(mensagem_erro=str(erro))
 
-    token = create_access_token({"sub": str(usuario.id)})
-    return redirecionar(token=token)
+    resposta = redirecionar()
+    _definir_cookies_sessao(resposta, usuario)
+    return resposta
 
 
 # ----------------------------------------------------------
@@ -248,11 +380,12 @@ async def me(current_user: User = Depends(get_current_user)):
     """
     FUNCIONALIDADE: Retorna os dados do usuário que está logado.
 
-    Proteção: exige token Bearer válido (caso contrário -> 401).
+    Proteção: exige token Bearer ou cookie de sessão válido (senão -> 401).
 
     O que acontece por dentro:
       - A dependência get_current_user decodifica o token do header
-        Authorization, busca o usuário no banco e o injeta na função.
+        Authorization ou do cookie, confere a versão da sessão, busca o
+        usuário no banco e o injeta na função.
 
     Respostas:
       200 → dados do usuário autenticado.
@@ -265,7 +398,9 @@ async def me(current_user: User = Depends(get_current_user)):
 # ROTA: POST /auth/forgot-password  ->  Solicitar redefinição
 # ----------------------------------------------------------
 @router.post("/forgot-password", response_model=PasswordResetResponse)
-async def forgot_password(data: PasswordResetRequest, db: Session = Depends(get_db)):
+async def forgot_password(
+    request: Request, data: PasswordResetRequest, db: Session = Depends(get_db)
+):
     """
     FUNCIONALIDADE: Gera um token para redefinir a senha de um usuário (1ª etapa).
 
@@ -286,10 +421,12 @@ async def forgot_password(data: PasswordResetRequest, db: Session = Depends(get_
       comparando 200 x 404. O token nunca sai na resposta da API.
 
     Respostas:
-      200 → { mensagem }.
+      200 → { mensagem }, inclusive quando o e-mail não existe ou o envio falha.
       422 → e-mail mal formatado.
-      503 → falha ao enviar o e-mail de redefinição.
+      429 → limite de tentativas atingido.
     """
+    _limitar_tentativa(request, "forgot-password", data.email, 5, 900)
+
     return password_reset_token_service.create_reset_token(db, data.email)
 
 

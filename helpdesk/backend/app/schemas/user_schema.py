@@ -4,9 +4,10 @@
 # Pydantic valida os dados que entram (Create/Update/Login) e define
 # o formato dos dados que saem (Response) na API.
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
 from datetime import datetime, date
+from app.config import settings
 from app.models.user import StatusEnum, RoleEnum
 from app.schemas.partial import PartialUpdate
 
@@ -15,7 +16,7 @@ class UserCreate(BaseModel):
     """Dados enviados ao criar um usuário (cadastro/registro)."""
     nome: str                     # Nome exibido na tela e nos chamados
     email: EmailStr               # Login do usuário (validação automática de e-mail)
-    senha: str                    # Senha em texto puro — será hasheada no service
+    senha: str = Field(..., min_length=settings.SENHA_MINIMO_CARACTERES)  # Hash no service
     data_nascimento: Optional[date] = None  # Opcional
     unidade_id: Optional[int] = None        # Usuário pode ser criado sem unidade
     setor_id: Optional[int] = None          # Setor/departamento do usuário (opcional)
@@ -52,17 +53,17 @@ class UserUpdate(PartialUpdate):
     totalmente vazio é rejeitado.
 
     Nem todo mundo pode preencher todos os campos: alterar "role" e "status"
-    é exclusividade do perfil TÉCNICO, regra aplicada no user_router.py.
+    é exclusividade do perfil ADMIN, regra aplicada no user_router.py.
     """
     nome: Optional[str] = None             # Novo nome
     email: Optional[EmailStr] = None       # Novo login
-    senha: Optional[str] = None            # Nova senha (hasheada no service)
+    senha: Optional[str] = Field(default=None, min_length=settings.SENHA_MINIMO_CARACTERES)  # Hash no service
     data_nascimento: Optional[date] = None # Nova data de nascimento
     unidade_id: Optional[int] = None       # Move o usuário para outra unidade
     setor_id: Optional[int] = None         # Move o usuário para outro setor
     area_atuacao: Optional[str] = None     # Altera a área de atuação do técnico
-    status: Optional[StatusEnum] = None    # Ativa/desativa a conta (só técnico)
-    role: Optional[RoleEnum] = None        # Troca o perfil (só técnico)
+    status: Optional[StatusEnum] = None    # Ativa/desativa a conta (só ADMIN)
+    role: Optional[RoleEnum] = None        # Troca o perfil (só ADMIN)
 
 
 class UserLogin(BaseModel):
@@ -88,9 +89,8 @@ class MasterKeyLogin(BaseModel):
 class TokenResponse(BaseModel):
     """Resposta do login: o token JWT + os dados do usuário logado.
 
-    O "access_token" é o que o frontend guarda no localStorage e envia em
-    toda requisição seguinte no header "Authorization: Bearer <token>"
-    (veja services/api.ts no frontend).
+    O "access_token" é devolvido por compatibilidade com clientes antigos.
+    O frontend atual usa os cookies HttpOnly definidos junto com a resposta.
     """
     access_token: str  # Token JWT assinado, válido por ACCESS_TOKEN_EXPIRE_MINUTES
     token_type: str = "bearer"  # Tipo do token (sempre "bearer")

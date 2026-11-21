@@ -57,9 +57,21 @@ SENHA_MINIMO_CARACTERES=6
 # URL pública do frontend, usada no link de redefinição e no retorno OAuth
 FRONTEND_URL=http://localhost:5173
 
-# Seed/admin (fluxo temporário — trocar em produção)
-MASTER_KEY=<CHAVE_ALEATORIA>
+# Seed/admin
 ADMIN_EMAIL=admin@empresa.com
+ADMIN_PASSWORD=<SENHA_ALEATORIA_DO_ADMIN>
+MASTER_KEY=
+
+# Rede e sessão
+FRONTEND_URL=http://localhost:5173
+CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+WS_ALLOWED_ORIGINS=http://localhost:5173,http://127.0.0.1:5173
+SESSION_COOKIE_NAME=helpdesk_access
+REFRESH_COOKIE_NAME=helpdesk_refresh
+AUTH_COOKIE_SECURE=False
+SESSION_COOKIE_SAMESITE=lax
+REFRESH_TOKEN_EXPIRE_MINUTES=10080
+REDIS_URL=
 
 # Google OAuth (opcional)
 GOOGLE_CLIENT_ID=
@@ -81,6 +93,11 @@ SMTP_USE_SSL=False
 > Atenção: `VITE_API_URL` pertence ao `.env` da raiz, usado pelo Vite. Ele foi
 > removido do `backend/.env.example` porque o `pydantic-settings` rejeita chaves
 > extras e a API deixa de subir.
+
+Para desenvolvimento local, use `http://localhost:8000` no `VITE_API_URL` para
+que frontend e API estejam no mesmo host e os cookies com `SameSite=lax` sejam
+enviados. Se frontend e API estiverem em sites diferentes, configure
+`SESSION_COOKIE_SAMESITE=none` e `AUTH_COOKIE_SECURE=True`, sempre em HTTPS.
 
 Para gerar uma `SECRET_KEY` segura:
 
@@ -201,9 +218,9 @@ SMTP_USE_SSL=False
 Para provedores com SSL na porta 465, use `SMTP_PORT=465`,
 `SMTP_USE_TLS=False` e `SMTP_USE_SSL=True`.
 
-Sem SMTP configurado, o código atual imprime o link com o token no log do
-backend. Isso serve apenas para desenvolvimento local; em produção, a
-recomendação é falhar com `503` e nunca logar o token.
+Sem SMTP configurado, `POST /auth/forgot-password` responde a mesma mensagem
+neutra de sempre, sem criar token. A falha só aparece em log interno, sem
+revelar se o e-mail está cadastrado.
 
 ## 4. Instalação do frontend
 
@@ -222,7 +239,7 @@ cp .env.example .env
 Ajuste o `.env` da raiz:
 
 ```env
-VITE_API_URL=http://127.0.0.1:8000
+VITE_API_URL=http://localhost:8000
 ```
 
 Importante: o frontend lê o `.env` da raiz. O `backend/.env` é usado apenas pelo
@@ -257,22 +274,21 @@ npm run dev
 
 ## 6. Primeiro acesso
 
-O seed cria um administrador fixo:
+O seed cria o administrador na primeira inicialização:
 
-- E-mail: valor de `ADMIN_EMAIL` (padrão `admin@helpdesk.com`).
-- Senha: valor definido em `MASTER_KEY` no `backend/.env` — não use o padrão
-  do código.
+- E-mail: valor de `ADMIN_EMAIL`.
+- Senha: valor de `ADMIN_PASSWORD` no `backend/.env`.
+- O seed não altera a senha em inicializações seguintes.
 
-Também existe o botão de “Chave mestre” na tela de login. Ele autentica a conta
-administrativa usando a `MASTER_KEY`.
+O botão “Chave mestre” fica desativado quando `MASTER_KEY` está vazia; nesse
+caso a API responde `503`. Use login por senha ou Google.
 
 Se `GOOGLE_*` estiver configurado, o botão “Entrar com Google” aparece no login
 e no cadastro. A tela “Esqueceu a senha” envia somente e-mail e não mostra o
 botão do Google.
 
-Em produção, troque a `MASTER_KEY`, a senha do administrador e a `SECRET_KEY`.
-O fluxo de chave mestre é temporário e deve ser removido após o primeiro
-acesso oficial.
+Em produção, defina `ADMIN_PASSWORD` e `SECRET_KEY` com valores aleatórios e
+mantenha `MASTER_KEY=` vazia.
 
 ## 7. Perfis e o que cada um faz
 
@@ -439,27 +455,40 @@ O tempo de validade é configurado em `PASSWORD_RESET_EXPIRE_MINUTES` (padrão
 120 minutos). O link usa `FRONTEND_URL`, portanto configure essa variável com a
 URL pública do frontend em produção.
 
-> Em desenvolvimento sem SMTP, o código atual imprime o link no console do
-> backend. Não use esse comportamento em produção: configure SMTP e evite
-> expor tokens em logs.
+> Sem SMTP configurado, a solicitação mantém a resposta neutra e nenhum token é
+> criado ou registrado em log. Configure SMTP e `FRONTEND_URL` para habilitar o
+> envio.
 
 ## 12. Usando a API diretamente
 
 ### Login
 
 ```bash
-curl -X POST http://127.0.0.1:8000/auth/login \
+curl -c cookies.txt -X POST http://127.0.0.1:8000/auth/login \
   -H "Content-Type: application/json" \
   -d '{"email":"admin@empresa.com","senha":"SUA_SENHA"}'
 ```
 
-Guarde o `access_token` retornado.
+O login define os cookies `helpdesk_access` e `helpdesk_refresh`. Use o mesmo
+arquivo de cookies nas próximas chamadas. O campo `access_token` ainda volta no
+corpo da resposta apenas para compatibilidade; o frontend não o guarda.
+
+Se o token expirar:
+
+```bash
+curl -b cookies.txt -c cookies.txt -X POST http://127.0.0.1:8000/auth/refresh
+```
+
+Para encerrar a sessão:
+
+```bash
+curl -b cookies.txt -c cookies.txt -X POST http://127.0.0.1:8000/auth/logout
+```
 
 ### Abrir chamado
 
 ```bash
-curl -X POST http://127.0.0.1:8000/tickets/ \
-  -H "Authorization: Bearer SEU_TOKEN" \
+curl -b cookies.txt -X POST http://127.0.0.1:8000/tickets/ \
   -H "Content-Type: application/json" \
   -d '{
     "titulo": "Servidor fora do ar",
@@ -476,8 +505,7 @@ Repare que `prioridade` não é enviada.
 ### Conversar com o assistente
 
 ```bash
-curl -X POST http://127.0.0.1:8000/ai/chat \
-  -H "Authorization: Bearer SEU_TOKEN" \
+curl -b cookies.txt -X POST http://127.0.0.1:8000/ai/chat \
   -H "Content-Type: application/json" \
   -d '{"mensagem":"Como abro um chamado?","historico":[]}'
 ```
@@ -497,15 +525,15 @@ Para incluir o contexto de um chamado autorizado:
 ```bash
 curl -sS http://127.0.0.1:8000/auth/google/status
 
-curl -sS -H "Authorization: Bearer $TOKEN" \
+curl -sS -b cookies.txt \
   http://127.0.0.1:8000/chat/mensagens
 
-curl -sS -H "Authorization: Bearer $TOKEN" \
+curl -sS -b cookies.txt \
   -H 'Content-Type: application/json' \
   -X POST http://127.0.0.1:8000/chat/grupos \
   -d '{"nome":"Suporte","emails":["colega@empresa.com"]}'
 
-curl -sS -H "Authorization: Bearer $TOKEN" \
+curl -sS -b cookies.txt \
   -H 'Content-Type: application/json' \
   -X POST http://127.0.0.1:8000/contatos \
   -d '{"email":"colega@empresa.com"}'
@@ -517,6 +545,8 @@ curl -sS -H "Authorization: Bearer $TOKEN" \
 # Frontend (raiz)
 npm ci
 npm run lint
+npm run typecheck
+npm test
 npm run build
 
 # Backend
@@ -566,7 +596,8 @@ modelo.
 
 ### Erro 401
 
-Token ausente, inválido ou expirado. Faça login novamente.
+Cookie de sessão ausente, inválido ou expirado. O frontend tenta
+automaticamente `POST /auth/refresh`; se falhar, faça login novamente.
 
 ### Erro 403 no chat
 
@@ -579,8 +610,9 @@ Limite de mensagens por hora atingido. Aguarde ou aumente
 
 ### CORS
 
-As origens permitidas estão em `main.py`. Para usar outro endereço de frontend,
-inclua a origem na lista `origins`.
+As origens permitidas vêm de `CORS_ORIGINS` e `WS_ALLOWED_ORIGINS` no
+`backend/.env`. Para usar outro endereço de frontend, inclua a origem nas duas
+variáveis e reinicie a API.
 
 ### Login Google indisponível
 
@@ -596,13 +628,17 @@ inclua a origem na lista `origins`.
 - Use senha de app, não a senha normal da conta.
 - Veja os logs do backend; falhas SMTP aparecem como `[email]`.
 - Confira `FRONTEND_URL`: o link precisa apontar para o domínio do frontend.
-- Nunca use o fallback de log em produção.
+- Sem SMTP, a API mantém resposta neutra e não envia; configure-o para habilitar.
 
 ### WebSocket não conecta
 
-- Confira se o token JWT é válido e não expirou.
+- Confira se o cookie `helpdesk_access` está válido e não expirou.
+- A origem da página precisa estar em `WS_ALLOWED_ORIGINS`; origem inválida
+  fecha com `1008`.
+- O frontend usa o cookie; `?token=` existe apenas para compatibilidade/CLI.
 - `/ws/tickets` aceita somente `ADMIN`.
-- `/ws/chat` exige participação no grupo quando `grupo_id` é informado.
+- `/ws/chat` exige participação no grupo quando `grupo_id` é informado e para
+  de entregar mensagens ao participante que saiu.
 - Em deploy, o proxy precisa permitir upgrade de WebSocket.
 - Com múltiplos workers, use Redis/pub-sub ou sticky sessions.
 
@@ -617,9 +653,9 @@ inclua a origem na lista `origins`.
 - Configure `FRONTEND_URL`, `GOOGLE_REDIRECT_URI` e `GOOGLE_OAUTH_COOKIE_SECURE=True`.
 - Configure SMTP ou desabilite/envie falha controlada no fluxo de recuperação.
 - Use `GET /ping` como health check.
-- O blueprint `backend/app/render.yaml` está quebrado (`--hostm` e caminho de
-  `requirements.txt`); o modelo corrigido está em
-  `docs/RELATORIO_PENDENCIAS.md`.
+- Use o blueprint `render.yaml` da raiz: ele define `rootDir: backend`,
+  `pip install -r requirements.txt`, `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
+  e health check em `/ping`.
 
 ### Frontend
 

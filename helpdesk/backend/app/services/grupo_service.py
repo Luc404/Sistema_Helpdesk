@@ -85,6 +85,22 @@ def _exigir_participante(db: Session, usuario: User, grupo_id: int) -> GrupoConv
     return grupo
 
 
+def usuario_e_participante(db: Session, usuario: User | int, grupo_id: int) -> bool:
+    user_id = usuario if isinstance(usuario, int) else usuario.id
+    participante = (
+        db.query(GrupoParticipante)
+        .join(User, User.id == GrupoParticipante.user_id)
+        .join(GrupoConversa, GrupoConversa.id == GrupoParticipante.grupo_id)
+        .filter(
+            GrupoParticipante.grupo_id == grupo_id,
+            GrupoParticipante.user_id == user_id,
+            User.status == StatusEnum.ATIVO,
+        )
+        .first()
+    )
+    return participante is not None
+
+
 def listar_grupos(db: Session, usuario: User) -> list[dict]:
     grupos = (
         db.query(GrupoConversa)

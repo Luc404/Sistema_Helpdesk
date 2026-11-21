@@ -2,7 +2,7 @@
 // SERVIÇO DE INTELIGÊNCIA ARTIFICIAL
 // ============================================
 // Ponte entre o widget de chat e o endpoint /ai/chat.
-// Usa a instância "api" para herdar o token e o tratamento de 401.
+// Usa a instância "api" para herdar os cookies de sessão e o tratamento de 401.
 
 import { api } from './api';
 
@@ -33,6 +33,7 @@ export const iaService = {
         mensagem: string,
         historico: MensagemChat[],
         ticketId?: number,
+        sinal?: AbortSignal,
     ): Promise<RespostaChat> {
         // Timeout maior que o padrão: o modelo pode levar alguns segundos.
         const response = await api.post<RespostaChat>(
@@ -42,7 +43,7 @@ export const iaService = {
                 historico,
                 ticket_id: ticketId ?? null,
             },
-            { timeout: 30000 },
+            { timeout: 30000, signal: sinal },
         );
 
         return response.data;

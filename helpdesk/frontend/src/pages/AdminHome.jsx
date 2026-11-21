@@ -37,7 +37,7 @@ import {
 // Página de administração: chamados em tempo real + convite de funcionários.
 export const AdminHome = () => {
   // ----- CHAMADOS EM TEMPO REAL (WebSocket) -----
-  const { chamados, conectado } = useChamadosTempoReal();
+  const { chamados, conectado, acessoNegado } = useChamadosTempoReal();
 
   // Chamado escolhido para ver os detalhes (null = nenhum).
   const [chamadoDetalhe, setChamadoDetalhe] = useState(null);
@@ -190,10 +190,10 @@ export const AdminHome = () => {
       {/* Estado da conexão websocket: indica se a fila é "ao vivo" agora. */}
       <div className="d-flex justify-content-center align-items-center gap-2 mb-3">
         <span
-          className={`badge ${conectado ? 'text-bg-success' : 'text-bg-danger'}`}
+          className={`badge ${conectado ? 'text-bg-success' : acessoNegado ? 'text-bg-warning' : 'text-bg-danger'}`}
         >
           <i className={`bi ${conectado ? 'bi-broadcast' : 'bi-broadcast-pin'} me-1`}></i>
-          {conectado ? 'AO VIVO' : 'CONEXÃO CAIU — RECONECTANDO...'}
+          {conectado ? 'AO VIVO' : acessoNegado ? 'SEM ACESSO AO CANAL' : 'CONEXÃO CAIU — RECONECTANDO...'}
         </span>
         <small className="text-muted">
           {chamados.length} chamado(s) no sistema

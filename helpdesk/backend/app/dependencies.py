@@ -2,68 +2,80 @@
 # DEPENDÊNCIAS DE AUTENTICAÇÃO E AUTORIZAÇÃO
 # ============================================
 # Fornece as dependências do FastAPI responsáveis por:
-#   - Descobrir quem é o usuário logado (via token JWT no header Authorization).
+#   - Descobrir quem é o usuário logado (token no header Authorization ou cookie).
 #   - Restringir acesso a determinados papéis (ex.: somente TÉCNICO).
 
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.database import get_db
 from app.models.user import User, RoleEnum, StatusEnum
-from app.security import decode_access_token
+from app.security import decode_token
 
 # Esquema HTTP Bearer: o cliente envia o token no header "Authorization: Bearer <token>".
 # auto_error=False para tratarmos o erro manualmente (retornando 401 com mensagem própria).
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+def _erro_credenciais() -> HTTPException:
+    cookie_vazio = (
+        f"{settings.SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; "
+        "Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; "
+        f"SameSite={settings.SESSION_COOKIE_SAMESITE}"
+    )
+    if settings.AUTH_COOKIE_SECURE:
+        cookie_vazio += "; Secure"
+
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Não foi possível validar as credenciais",
+        headers={"WWW-Authenticate": "Bearer", "Set-Cookie": cookie_vazio},
+    )
+
+
+def validar_token_access(token: str | None, db: Session) -> User | None:
+    if not token:
+        return None
+
+    payload = decode_token(token, "access")
+
+    if payload is None or "sub" not in payload or "ver" not in payload:
+        return None
+
+    try:
+        user_id = int(payload["sub"])
+        versao = int(payload["ver"])
+    except (TypeError, ValueError):
+        return None
+
+    user = db.query(User).filter(User.id == user_id, User.status == StatusEnum.ATIVO).first()
+
+    if user is None or versao != user.sessao_version:
+        return None
+
+    return user
+
+
 def get_current_user(
+    request: Request,
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     db: Session = Depends(get_db),
 ) -> User:
     """
     Dependência que retorna o usuário autenticado.
     Usada nos routers como: current_user: User = Depends(get_current_user).
-    Lança 401 se não houver token válido ou se o usuário estiver inativo.
+    Lança 401 se não houver token válido no header/cookie ou se o usuário
+    estiver inativo ou com a sessão revogada.
     """
-    # O mesmo erro para token ausente, inválido, vencido ou usuário
-    # inexistente: mensagens diferentes ajudariam a sondar o sistema.
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="Não foi possível validar as credenciais",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
+    # O mesmo erro para token ausente, inválido, vencido, de refresh ou
+    # usuário inexistente: mensagens diferentes ajudariam a sondar o sistema.
+    token = credentials.credentials if credentials else request.cookies.get(settings.SESSION_COOKIE_NAME)
+    user = validar_token_access(token, db)
 
-    # Se não veio nenhum token, nega o acesso.
-    if credentials is None:
-        raise credentials_exception
-
-    # Decodifica o token (a validação da assinatura e da expiração já
-    # acontece dentro de decode_access_token) e extraz o id do usuário,
-    # que foi gravado no campo "sub" no momento do login.
-    payload = decode_access_token(credentials.credentials)
-
-    # Token sem "sub" não identifica ninguém: nega o acesso.
-    if payload is None or "sub" not in payload:
-        raise credentials_exception
-
-    try:
-        # O "sub" é gravado como texto (o padrão do JWT), então precisa
-        # ser convertido de volta para inteiro.
-        user_id = int(payload["sub"])
-    except (TypeError, ValueError):
-        # "sub" existe mas não é um número: token forjado ou corrompido.
-        raise credentials_exception
-
-    # Busca o usuário no banco e verifica se está ativo.
-    # Conferir o status aqui (e não só no login) garante que uma conta
-    # desativada no meio da sessão perca o acesso imediatamente.
-    user = db.query(User).filter(User.id == user_id, User.status == StatusEnum.ATIVO).first()
-
-    # Token válido apontando para um usuário que não existe (ou inativo).
     if user is None:
-        raise credentials_exception
+        raise _erro_credenciais()
 
     return user
 

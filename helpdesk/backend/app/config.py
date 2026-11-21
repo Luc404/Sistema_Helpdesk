@@ -5,13 +5,28 @@
 # Com o pydantic-settings, basta criar o arquivo .env com as chaves abaixo
 # que elas são lidas automaticamente.
 
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+SECRET_KEY_PLACEHOLDERS = frozenset(
+    {
+        "helpdesk-chave-super-secreta-troque-em-producao",
+        "troque-por-uma-chave-aleatoria",
+        "chave-super-secreta",
+        "sua-chave-secreta",
+        "sua-chave-secreta-aqui",
+        "change-me",
+        "changeme",
+        "secret",
+        "mysecretkey",
+        "your-secret-key",
+    }
+)
 
 
 class Settings(BaseSettings):
-    # Chave secreta usada para assinar os tokens JWT.
-    # Nunca exponha em produção e troque por um valor aleatório.
-    SECRET_KEY: str = "helpdesk-chave-super-secreta-troque-em-producao"
+    # Chave secreta usada para assinar os tokens JWT. Obrigatória via ambiente.
+    SECRET_KEY: str
 
     # Algoritmo de assinatura do JWT (HS256 = HMAC + SHA256).
     ALGORITHM: str = "HS256"
@@ -38,16 +53,21 @@ class Settings(BaseSettings):
 
     # CHAVE MESTRE (FLUXO TEMPORÁRIO)
     # Chave secreta usada pelo botão "Chave mestre" do login (POST
-    # /auth/master-key) para autenticar a conta de administrador fixa criada
-    # pelo seed. Esse fluxo é uma solução passageira enquanto não existe um
-    # primeiro acesso/convite de administrador oficial — depois deve ser
-    # removido do código, junto com o botão no frontend.
-    MASTER_KEY: str = "40028922"
+    # /auth/master-key). Vazia desativa o fluxo (o endpoint responde 503).
+    MASTER_KEY: str = ""
+    ADMIN_PASSWORD: str = ""
 
     # E-mail da conta de administrador fixa criada pelo seed (app/seed.py).
-    # O seed usa esta conta com a senha igual à MASTER_KEY, e é ela que o
-    # POST /auth/master-key autentica.
     ADMIN_EMAIL: str = "admin@helpdesk.com"
+
+    CORS_ORIGINS: str = "http://localhost:5173,http://127.0.0.1:5173"
+    SESSION_COOKIE_NAME: str = "helpdesk_access"
+    REFRESH_COOKIE_NAME: str = "helpdesk_refresh"
+    AUTH_COOKIE_SECURE: bool = False
+    SESSION_COOKIE_SAMESITE: str = "lax"
+    REFRESH_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 7
+    REDIS_URL: str = ""
+    WS_ALLOWED_ORIGINS: str = ""
 
     GOOGLE_CLIENT_ID: str = ""
     GOOGLE_CLIENT_SECRET: str = ""
@@ -104,10 +124,25 @@ class Settings(BaseSettings):
     AI_CHAT_MAX_CARACTERES: int = 2000       # tamanho máximo de uma pergunta
     AI_CHAT_MAX_POR_HORA: int = 30           # limite simples por usuário
 
-    class Config:
-        # Indica de qual arquivo ler as variáveis (sobrescrevem os padrões acima).
-        env_file = ".env"
+    model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [origem.strip() for origem in self.CORS_ORIGINS.split(",") if origem.strip()]
+
+    @property
+    def ws_origins(self) -> list[str]:
+        origens = self.WS_ALLOWED_ORIGINS.strip() or self.CORS_ORIGINS
+        return [origem.strip() for origem in origens.split(",") if origem.strip()]
 
 
 # Instância única de configuração, importada em toda a aplicação.
 settings = Settings()
+
+
+def validar_secret_key() -> None:
+    valor = settings.SECRET_KEY.strip()
+    if not valor or valor.casefold() in SECRET_KEY_PLACEHOLDERS:
+        raise RuntimeError(
+            "SECRET_KEY não configurada: defina um valor aleatório e secreto no ambiente."
+        )

@@ -31,7 +31,7 @@ export interface UsuarioUpdate {
 
 // Ponte entre as telas e a API de usuários.
 export const usuarioService = {
-    // GET /users/ — exige token (qualquer usuário logado).
+    // GET /users/ — exige sessão (qualquer usuário logado).
     // Usada para montar a lista de "usuários em cópia" do novo chamado
     // e para exibir o nome de quem abriu cada chamado.
     async listar(): Promise<Usuario[]> {

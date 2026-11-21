@@ -1,26 +1,29 @@
 # ============================================
 # PONTO DE ENTRADA DA APLICAÇÃO (FastAPI)
 # ============================================
-# Cria a instância do app, configura CORS, registra todos os routers,
-# cria as tabelas no banco e popula os dados iniciais na inicialização.
+# Cria a instância do app, configura CORS, registra todos os routers e
+# prepara o banco no lifespan (sem efeito no import do módulo).
 #
-# Ordem de execução deste arquivo (importante):
-#   1. importa o engine/Base e todos os models;
+# Ordem de execução no startup (importante):
+#   1. valida a SECRET_KEY;
 #   2. Base.metadata.create_all()  -> cria as tabelas que ainda não existem;
-#   3. executa o seed              -> garante a unidade "Matriz" e os serviços;
-#   4. instancia o FastAPI e registra os routers.
+#   3. aplica as migrações leves (colunas/índices);
+#   4. executa o seed              -> garante a unidade "Matriz" e os serviços.
 #
-# O passo 3 DEVE vir depois do 2: o seed consulta e grava nas tabelas,
-# então elas precisam existir antes.
+# O seed vem depois das migrações: ele consulta e grava nas tabelas.
 #
 # Para rodar em desenvolvimento:
 #     uvicorn app.main:app --reload
 # Documentação interativa: http://127.0.0.1:8000/docs
 
-from fastapi import FastAPI
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import inspect, text
 
+from app.config import settings, validar_secret_key
 from app.database import engine, Base, SessionLocal
 
 
@@ -142,6 +145,50 @@ def garantir_coluna_google_sub(db_engine) -> None:
         )
 
 
+def garantir_coluna_sessao_version(db_engine) -> None:
+    inspetor = inspect(db_engine)
+
+    if "users" not in inspetor.get_table_names():
+        return
+
+    colunas = {coluna["name"] for coluna in inspetor.get_columns("users")}
+
+    if "sessao_version" in colunas:
+        return
+
+    with db_engine.begin() as conexao:
+        conexao.execute(
+            text("ALTER TABLE users ADD COLUMN sessao_version INTEGER NOT NULL DEFAULT 0")
+        )
+
+
+def garantir_indice_unico_ticket_copias(db_engine) -> None:
+    if "ticket_copias" not in inspect(db_engine).get_table_names():
+        return
+
+    with db_engine.begin() as conexao:
+        duplicatas = conexao.execute(
+            text(
+                "SELECT 1 FROM ticket_copias "
+                "GROUP BY ticket_id, user_id HAVING COUNT(*) > 1 LIMIT 1"
+            )
+        ).first()
+
+        if duplicatas:
+            print(
+                "[main] Índice único de ticket_copias ignorado: "
+                "existem cópias duplicadas no banco."
+            )
+            return
+
+        conexao.execute(
+            text(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_ticket_copias_ticket_user "
+                "ON ticket_copias (ticket_id, user_id)"
+            )
+        )
+
+
 def garantir_colunas_prioridade_ia(db_engine) -> None:
     """Adiciona as colunas de auditoria da prioridade à tabela tickets.
 
@@ -215,59 +262,66 @@ def garantir_role_admin(db_engine) -> None:
         print(f"[main] Falha ao adicionar o valor ADMIN ao enum user_role: {erro}")
 
 
-# 1. Cria as tabelas no banco automaticamente (se ainda não existirem).
-#    O create_all não altera tabelas já criadas: para mudanças de coluna
-#    seria preciso um migration (Alembic), que o projeto ainda não usa.
-Base.metadata.create_all(bind=engine)
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    validar_secret_key()
 
-# 1.1. Migração leve da coluna users.setor_id (ver função acima).
-garantir_coluna_setor(engine)
+    # Cria as tabelas no banco automaticamente (se ainda não existirem).
+    # O create_all não altera tabelas já criadas: para mudanças de coluna
+    # seria preciso um migration (Alembic), que o projeto ainda não usa.
+    Base.metadata.create_all(bind=engine)
 
-# 1.1.1. Migração leve da lotação/área de atuação do técnico.
-garantir_colunas_lotacao_tecnico(engine)
+    garantir_coluna_setor(engine)
+    garantir_colunas_lotacao_tecnico(engine)
+    garantir_coluna_google_sub(engine)
+    garantir_coluna_sessao_version(engine)
+    garantir_indice_unico_ticket_copias(engine)
+    garantir_colunas_prioridade_ia(engine)
+    garantir_role_admin(engine)
 
-garantir_coluna_google_sub(engine)
+    # Popula os dados iniciais (unidade "Matriz", serviços padrão).
+    # A função é idempotente, então pode rodar em toda inicialização.
+    # Uma sessão própria é aberta aqui e fechada logo em seguida, porque
+    # o seed acontece fora do ciclo de requisições do FastAPI.
+    db_seed = SessionLocal()
+    try:
+        executar_seed(db_seed)
+    finally:
+        db_seed.close()
 
-# 1.1.2. Migração leve das colunas de auditoria da prioridade da IA.
-garantir_colunas_prioridade_ia(engine)
+    yield
 
-# 1.2. Garante o valor 'ADMIN' no enum user_role ANTES do seed criar a
-#      conta do administrador (PostgreSQL; idempotente).
-garantir_role_admin(engine)
 
-# 2. Popula os dados iniciais (unidade "Matriz", serviços padrão).
-#    A função é idempotente, então pode rodar em toda inicialização.
-#    Uma sessão própria é aberta aqui e fechada logo em seguida, porque
-#    o seed acontece fora do ciclo de requisições do FastAPI.
-db_seed = SessionLocal()
-try:
-    executar_seed(db_seed)
-finally:
-    db_seed.close()
-
-# 3. Instancia o FastAPI (APENAS UMA VEZ).
 app = FastAPI(
     title="HelpDesk API",
     description="API para gerenciamento de chamados e suporte técnico",
     version="1.0.0",
+    lifespan=lifespan,
 )
 
-# 4. Configuração do CORS: libera o frontend (Vite roda na porta 5173).
-#    Sem isso, o navegador bloqueia as chamadas feitas pelo axios por
-#    virem de outra origem (a API em :8000 e a tela em :5173).
-origins = [
-    "https://bespoke-kashata-203462.netlify.app",
-    "http://localhost:5173",
-    "http://127.0.0.1:5173",
-]
+origins = settings.cors_origins
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=origins,   # Origens autorizadas
-    allow_credentials=True,  # Permite cookies/credenciais
-    allow_methods=["*"],     # Permite todos os métodos HTTP
-    allow_headers=["*"],     # Permite todos os headers
+    allow_origins=origins,                     # Origens autorizadas
+    allow_credentials="*" not in origins,      # "*" com credenciais é inválido
+    allow_methods=["*"],                       # Permite todos os métodos HTTP
+    allow_headers=["*"],                       # Permite todos os headers
 )
+
+
+@app.middleware("http")
+async def verificar_master_key(request: Request, call_next):
+    if (
+        request.method == "POST"
+        and request.url.path.rstrip("/") == "/auth/master-key"
+        and not settings.MASTER_KEY.strip()
+    ):
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "Login por chave mestre indisponível no momento."},
+        )
+    return await call_next(request)
 
 # 5. Registra todos os routers na instância oficial do app.
 app.include_router(user_router)

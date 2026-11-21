@@ -7,6 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { iaService } from '../services/iaService';
+import { extrairErro } from '../hooks/useRequisicao';
 
 const MENSAGEM_INICIAL = {
   papel: 'assistant',
@@ -61,6 +62,13 @@ export const ChatIA = ({
 
   const fimMensagensRef = useRef(null);
   const campoRef = useRef(null);
+  const ticketRef = useRef(ticketId);
+  const requisicaoRef = useRef(null);
+
+  useEffect(() => {
+    ticketRef.current = ticketId;
+    requisicaoRef.current?.abort();
+  }, [ticketId]);
 
   useEffect(() => {
     iaService
@@ -69,7 +77,16 @@ export const ChatIA = ({
         setModoBasico(!status.ia_configurada);
         setProvedorIA(status.ia_configurada ? status.provedor : '');
       })
-      .catch(() => setModoBasico(false));
+      .catch(() => {
+        setModoBasico(true);
+        setProvedorIA('');
+      });
+  }, []);
+
+  useEffect(() => () => {
+    const controlador = requisicaoRef.current;
+    requisicaoRef.current = null;
+    controlador?.abort();
   }, []);
 
   useEffect(() => {
@@ -127,12 +144,19 @@ export const ChatIA = ({
     setErro('');
     setEnviando(true);
 
+    requisicaoRef.current?.abort();
+    const controlador = new AbortController();
+    requisicaoRef.current = controlador;
+
     try {
       const resposta = await iaService.chat(
         pergunta,
         historico,
-        ticketId ?? undefined,
+        ticketRef.current ?? undefined,
+        controlador.signal,
       );
+
+      if (controlador.signal.aborted) return;
 
       setMensagens((anteriores) => [
         ...anteriores,
@@ -146,12 +170,16 @@ export const ChatIA = ({
         },
       ]);
     } catch (falha) {
-      setErro(
-        falha?.response?.data?.detail ||
-          'Não foi possível falar com o assistente agora. Tente novamente.',
-      );
+      if (controlador.signal.aborted) return;
+
+      setModoBasico(true);
+      setProvedorIA('');
+      setErro(extrairErro(falha));
     } finally {
-      setEnviando(false);
+      if (requisicaoRef.current === controlador) {
+        requisicaoRef.current = null;
+        setEnviando(false);
+      }
     }
   };
 
@@ -165,7 +193,7 @@ export const ChatIA = ({
   return (
     <div
       className="position-fixed bottom-0 end-0 m-3 d-flex flex-column align-items-end"
-      style={{ zIndex: 1040 }}
+      style={{ zIndex: 2000 }}
     >
       {aberto && (
         <div
