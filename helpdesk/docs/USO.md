@@ -1,7 +1,7 @@
 # Guia de instalação e uso
 
-Este guia explica como preparar o ambiente, configurar banco, IA, Google OAuth
-e SMTP, rodar o HelpDesk The Robbins e usar as funcionalidades no dia a dia.
+Este guia explica como preparar o ambiente, configurar banco, IA e SMTP, rodar
+o HelpDesk The Robbins e usar as funcionalidades no dia a dia.
 
 O relatório completo de pendências e preenchimento de credenciais está em
 `docs/RELATORIO_PENDENCIAS.md`.
@@ -12,7 +12,6 @@ O relatório completo de pendências e preenchimento de credenciais está em
 - Node.js 20 ou superior e npm.
 - PostgreSQL (recomendado) ou SQLite para desenvolvimento.
 - Uma chave de um provedor de IA compatível com a API da OpenAI (opcional).
-- Credencial OAuth de um projeto no Google Cloud, se quiser login com Google.
 - Conta de e-mail com senha de app ou credencial SMTP, se quiser enviar links
   de redefinição por e-mail.
 
@@ -54,7 +53,7 @@ DATABASE_URL=postgresql+psycopg2://usuario:senha@host:5432/helpdesk?sslmode=requ
 PASSWORD_RESET_EXPIRE_MINUTES=120
 SENHA_MINIMO_CARACTERES=6
 
-# URL pública do frontend, usada no link de redefinição e no retorno OAuth
+# URL pública do frontend, usada no link de redefinição de senha
 FRONTEND_URL=http://localhost:5173
 
 # Seed/admin
@@ -73,13 +72,6 @@ SESSION_COOKIE_SAMESITE=lax
 REFRESH_TOKEN_EXPIRE_MINUTES=10080
 REDIS_URL=
 
-# Google OAuth (opcional)
-GOOGLE_CLIENT_ID=
-GOOGLE_CLIENT_SECRET=
-GOOGLE_REDIRECT_URI=http://127.0.0.1:8000/auth/google/callback
-GOOGLE_ALLOWED_DOMAIN=empresa.com
-GOOGLE_OAUTH_COOKIE_SECURE=False
-
 # SMTP para envio de e-mail de recuperação
 SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
@@ -94,10 +86,12 @@ SMTP_USE_SSL=False
 > removido do `backend/.env.example` porque o `pydantic-settings` rejeita chaves
 > extras e a API deixa de subir.
 
-Para desenvolvimento local, use `http://localhost:8000` no `VITE_API_URL` para
-que frontend e API estejam no mesmo host e os cookies com `SameSite=lax` sejam
-enviados. Se frontend e API estiverem em sites diferentes, configure
-`SESSION_COOKIE_SAMESITE=none` e `AUTH_COOKIE_SECURE=True`, sempre em HTTPS.
+Em produção, com frontend e API em sites diferentes, mantenha
+`SESSION_COOKIE_SAMESITE=none` e `AUTH_COOKIE_SECURE=True` (obrigatório em HTTPS).
+Se o navegador ainda recusar o cookie de terceiros, o token recebido no login é
+enviado pelo frontend no header `Authorization` como reforço. Em desenvolvimento,
+o Vite usa o proxy `/api` para a API na porta 8000: frontend e API ficam na mesma
+origem e os cookies funcionam com `Secure=False` e `SameSite=lax`.
 
 Para gerar uma `SECRET_KEY` segura:
 
@@ -105,7 +99,7 @@ Para gerar uma `SECRET_KEY` segura:
 python -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
-## 3. Configuração de IA, Google e e-mail
+## 3. Configuração de IA e e-mail
 
 As variáveis de IA ficam em `backend/.env`.
 
@@ -164,42 +158,7 @@ Com o backend rodando, faça login e acesse `GET /ai/status` no Swagger. O campo
 `ia_configurada` indica se há chave e IA habilitada. No chat, o selo
 “modo básico” aparece quando a IA generativa não está configurada.
 
-### 3.1. Configurando o login com Google
-
-1. No Google Cloud Console, crie/selecione um projeto.
-2. Configure a tela de consentimento OAuth.
-3. Crie uma credencial **ID do cliente OAuth → Aplicativo Web**.
-4. Autorize as origens:
-   - `http://localhost:5173`;
-   - `http://127.0.0.1:5173`;
-   - a URL pública do frontend em produção.
-5. Autorize os URIs de redirecionamento:
-   - `http://127.0.0.1:8000/auth/google/callback` no desenvolvimento;
-   - `https://<DOMINIO_DA_API>/auth/google/callback` em produção.
-6. Preencha no `backend/.env`:
-
-```env
-FRONTEND_URL=http://localhost:5173
-GOOGLE_CLIENT_ID=<CLIENT_ID>
-GOOGLE_CLIENT_SECRET=<CLIENT_SECRET>
-GOOGLE_REDIRECT_URI=http://127.0.0.1:8000/auth/google/callback
-GOOGLE_ALLOWED_DOMAIN=empresa.com
-GOOGLE_OAUTH_COOKIE_SECURE=False
-```
-
-Em HTTPS, use `GOOGLE_OAUTH_COOKIE_SECURE=True` e a URL pública de
-`GOOGLE_REDIRECT_URI`. `GOOGLE_ALLOWED_DOMAIN` pode ficar vazio para aceitar
-qualquer conta Google.
-
-Validação:
-
-```bash
-curl -sS http://127.0.0.1:8000/auth/google/status
-```
-
-O campo `disponivel` deve ser `true`. O fluxo usa `state` e PKCE S256.
-
-### 3.2. Configurando o e-mail de recuperação
+### 3.1. Configurando o e-mail de recuperação
 
 Para Gmail, ative a verificação em duas etapas e gere uma **senha de app**.
 Use essa senha de app, nunca a senha normal da conta.
@@ -281,11 +240,7 @@ O seed cria o administrador na primeira inicialização:
 - O seed não altera a senha em inicializações seguintes.
 
 O botão “Chave mestre” fica desativado quando `MASTER_KEY` está vazia; nesse
-caso a API responde `503`. Use login por senha ou Google.
-
-Se `GOOGLE_*` estiver configurado, o botão “Entrar com Google” aparece no login
-e no cadastro. A tela “Esqueceu a senha” envia somente e-mail e não mostra o
-botão do Google.
+caso a API responde `503`. Use login por e-mail e senha.
 
 Em produção, defina `ADMIN_PASSWORD` e `SECRET_KEY` com valores aleatórios e
 mantenha `MASTER_KEY=` vazia.
@@ -523,8 +478,6 @@ Para incluir o contexto de um chamado autorizado:
 ### Conversas e integrações
 
 ```bash
-curl -sS http://127.0.0.1:8000/auth/google/status
-
 curl -sS -b cookies.txt \
   http://127.0.0.1:8000/chat/mensagens
 
@@ -594,10 +547,19 @@ Significa que a IA generativa não está configurada. O chat continua
 respondendo com a base de conhecimento local. Preencha a chave para ativar o
 modelo.
 
-### Erro 401
+### Erro 401 ("Não foi possível validar as credenciais")
 
 Cookie de sessão ausente, inválido ou expirado. O frontend tenta
 automaticamente `POST /auth/refresh`; se falhar, faça login novamente.
+
+Se o erro aparece **logo depois de entrar**, frontend e API provavelmente estão
+em sites diferentes e o navegador bloqueou o cookie:
+
+- inclua a origem do frontend em `CORS_ORIGINS` e reinicie a API;
+- use `AUTH_COOKIE_SECURE=True` e `SESSION_COOKIE_SAMESITE=none` (em HTTPS);
+- confirme que `VITE_API_URL` aponta para a API pública, não para `localhost`;
+- o token recebido no login é enviado no header Bearer, mas ele some ao
+  recarregar a página: sem o cookie válido, a sessão não sobrevive ao refresh.
 
 ### Erro 403 no chat
 
@@ -613,14 +575,6 @@ Limite de mensagens por hora atingido. Aguarde ou aumente
 As origens permitidas vêm de `CORS_ORIGINS` e `WS_ALLOWED_ORIGINS` no
 `backend/.env`. Para usar outro endereço de frontend, inclua a origem nas duas
 variáveis e reinicie a API.
-
-### Login Google indisponível
-
-- Confira `GET /auth/google/status`.
-- Confira `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` e `GOOGLE_REDIRECT_URI`.
-- A URI cadastrada no Google Cloud precisa ser idêntica à do `.env`.
-- Em HTTPS, use `GOOGLE_OAUTH_COOKIE_SECURE=True`.
-- Confira se `FRONTEND_URL` está com a URL pública do frontend.
 
 ### E-mail de redefinição não chega
 
@@ -650,7 +604,7 @@ variáveis e reinicie a API.
 - Use PostgreSQL com `sslmode=require`.
 - Não envie `.env` para o repositório.
 - Ajuste CORS para o domínio real do frontend.
-- Configure `FRONTEND_URL`, `GOOGLE_REDIRECT_URI` e `GOOGLE_OAUTH_COOKIE_SECURE=True`.
+- Configure `FRONTEND_URL` com a URL pública do frontend.
 - Configure SMTP ou desabilite/envie falha controlada no fluxo de recuperação.
 - Use `GET /ping` como health check.
 - Use o blueprint `render.yaml` da raiz: ele define `rootDir: backend`,

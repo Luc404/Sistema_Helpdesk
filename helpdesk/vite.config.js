@@ -25,6 +25,18 @@ export default defineConfig({
     // as chamadas à API com erro de CORS.
     port: 5173,
 
+    // Em desenvolvimento a API é acessada por /api, na mesma origem do
+    // frontend. Isso evita bloqueio de cookies entre localhost e 127.0.0.1
+    // e dispensa configurar CORS/SameSite para o ambiente local.
+    proxy: {
+      '/api': {
+        target: 'http://127.0.0.1:8000',
+        changeOrigin: true,
+        ws: true,
+        rewrite: (path) => path.replace(/^\/api/, ''),
+      },
+    },
+
     // Expõe o servidor na rede local (acessível por IP, não só por localhost).
     host: true,
 

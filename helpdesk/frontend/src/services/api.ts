@@ -7,18 +7,22 @@ type RequisicaoComRetry = InternalAxiosRequestConfig & { _retry?: boolean };
 export const api = axios.create({
     baseURL: API_URL,
     withCredentials: true,
-    timeout: 10000,
+    timeout: 30000,
 });
 
 let redirecionando = false;
 let renovando: Promise<unknown> | null = null;
+let tokenSessao: string | null = null;
+
+export function definirTokenSessao(token: string | null): void {
+    tokenSessao = token;
+}
 
 const rotasSemRenovacao = [
     '/auth/refresh',
     '/auth/login',
     '/auth/master-key',
     '/auth/register',
-    '/auth/google',
     '/auth/reset-password',
 ];
 
@@ -28,6 +32,7 @@ function deveRenovar(config: RequisicaoComRetry): boolean {
 }
 
 function encerrarSessao(): void {
+    definirTokenSessao(null);
     authStorage.clear();
 
     if (redirecionando || window.location.pathname === '/') return;
@@ -37,12 +42,25 @@ function encerrarSessao(): void {
 
 function renovarSessao(): Promise<unknown> {
     if (!renovando) {
-        renovando = api.post('/auth/refresh').finally(() => {
-            renovando = null;
-        });
+        renovando = api.post('/auth/refresh')
+            .then((resposta) => {
+                const token = resposta.data?.access_token;
+                if (typeof token === 'string') definirTokenSessao(token);
+                return resposta;
+            })
+            .finally(() => {
+                renovando = null;
+            });
     }
     return renovando;
 }
+
+api.interceptors.request.use((config) => {
+    if (tokenSessao) {
+        config.headers.Authorization = `Bearer ${tokenSessao}`;
+    }
+    return config;
+});
 
 api.interceptors.response.use(
     (response) => response,

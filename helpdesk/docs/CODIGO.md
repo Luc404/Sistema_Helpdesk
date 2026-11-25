@@ -13,7 +13,7 @@ O projeto é dividido em duas aplicações:
 
 A comunicação acontece por HTTP/JSON com sessão em cookies HttpOnly. O JWT
 também é devolvido no corpo do login apenas para compatibilidade com clientes
-antigos; o frontend atual não o persiste. Há login Google via OAuth 2.0/PKCE e
+antigos; o frontend mantém o token só em memória e nunca o persiste. Existem
 dois canais WebSocket: `/ws/tickets` para o painel administrativo e `/ws/chat`
 para a sala geral e as conversas em grupo.
 
@@ -32,7 +32,6 @@ Banco de dados
 Services de IA ──> provedor compatível com OpenAI
                └─> fallback local (regras/base de conhecimento)
 
-OAuth Google ──> /auth/google/login → /auth/google/callback → cookies HttpOnly
 SMTP ────────> e-mail de redefinição de senha
 WebSocket ───> /ws/tickets (admin) e /ws/chat (geral/grupos)
 ```
@@ -51,7 +50,6 @@ acontece no import do módulo:
 3. Executa migrações leves:
    - `garantir_coluna_setor`: adiciona `users.setor_id` em bancos antigos;
    - lotação/área de atuação em `users` e `convidados`;
-   - `users.google_sub` e seu índice único;
    - `users.sessao_version`, usado na revogação de sessões;
    - índice único de `ticket_copias(ticket_id, user_id)`;
    - `garantir_colunas_prioridade_ia`: auditoria da IA em `tickets`;
@@ -81,9 +79,6 @@ Grupos de configuração:
   padrão e o login por chave mestre responde `503`.
 - Rede: `CORS_ORIGINS`, `WS_ALLOWED_ORIGINS`.
 - Rate limit: `REDIS_URL` com fallback local quando vazio.
-- Google OAuth: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`,
-  `GOOGLE_REDIRECT_URI`, `GOOGLE_ALLOWED_DOMAIN`,
-  `GOOGLE_OAUTH_COOKIE_SECURE`.
 - SMTP: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `SMTP_FROM`,
   `SMTP_USE_TLS`, `SMTP_USE_SSL`.
 - IA: `AI_ENABLED`, `AI_API_KEY`, `AI_BASE_URL`, modelos, timeout, tokens e
@@ -114,8 +109,7 @@ Cada model representa uma tabela.
 - `grupo_conversa.py`: `GrupoConversa`, `GrupoParticipante` e
   `GrupoMensagem` para conversas em grupo.
 
-`User` também possui `google_sub` para vincular contas autenticadas pelo Google
-e `sessao_version` para invalidar tokens antigos após refresh/logout.
+`User` possui `sessao_version` para invalidar tokens antigos após refresh/logout.
 
 `TicketCopia` possui `UniqueConstraint(ticket_id, user_id)`, com migração
 idempotente em `main.py`, para impedir cópias duplicadas.
@@ -218,9 +212,6 @@ confiança e corta a justificativa.
 
 #### Outros services relevantes
 
-- `google_auth_service.py`: monta a URL de autorização, gera/valida `state` e
-  PKCE, verifica `email_verified`, aplica `GOOGLE_ALLOWED_DOMAIN` e vincula o
-  `google_sub` ao usuário.
 - `password_reset_token_service.py`: gera token, monta o link com
   `FRONTEND_URL`, envia por e-mail e valida expiração/uso único. Usa
   `flush` → envio → `commit` para não deixar token ativo se o SMTP falhar.
@@ -240,8 +231,7 @@ confiança e corta a justificativa.
 Cada arquivo agrupa endpoints de um recurso.
 
 - `auth_router.py`: cadastro, login por senha/cookies, chave mestre desativada
-  por padrão, Google OAuth, refresh/logout, recuperação e validação de token de
-  reset.
+  por padrão, refresh/logout, recuperação e validação de token de reset.
 - `ticket_router.py`: CRUD de chamados, paginação, filtro por status e resumo.
 - `ai_router.py`: status da IA e chat com rate limit.
 - `chat_router.py`, `contato_router.py`, `grupo_router.py`: conversas internas.
@@ -271,9 +261,6 @@ A rota `POST /ai/chat`:
 - `security.py`: hash de senha, criação/decodificação de JWT de acesso e refresh.
 - `auth_router.py`: emite cookies HttpOnly, renova via `/auth/refresh` e revoga
   a sessão em `/auth/logout` incrementando `sessao_version`.
-- `google_auth_service.py`: OAuth com `state`, PKCE S256, cookie assinado com
-  `SECRET_KEY` e allowlist opcional de domínio. O callback devolve cookies e
-  redireciona para `#sucesso=1`, sem token na URL.
 - `ws_router.py`: `/ws/tickets` é exclusivo de `ADMIN`; `/ws/chat` aceita
   qualquer usuário ativo, valida participação quando `grupo_id` é informado e
   rejeita `Origin` inválido com `1008`.
@@ -364,9 +351,8 @@ O histórico enviado pelo frontend é limitado no backend:
 
 - `src/pages/`: telas por perfil (`Home`, `CriarChamado`, `ChamadosTecnico`,
   `MeusChamdadosUsuario`, `AdminHome`, `ServicosTecnico`, `Sobre`, login,
-  `GoogleCallback`, `ChatFuncionarios` etc.).
-- `src/components/`: `Modal`, `DetalhesChamado`, `ChatIA`, `GoogleLogo` e
-  formulários de gestão.
+  `ChatFuncionarios` etc.).
+- `src/components/`: `Modal`, `DetalhesChamado`, `ChatIA` e formulários de gestão.
 - `src/services/`: toda comunicação HTTP (`api.ts`, `authService.ts`,
   `chatService.ts`, `chamadoService.ts`, `iaService.ts` etc.).
 - `src/hooks/`: `useRequisicao` e `useChamadosTempoReal`.
@@ -376,9 +362,14 @@ O histórico enviado pelo frontend é limitado no backend:
 ### 5.2. Comunicação com a API
 
 `src/services/api.ts` cria a instância do axios com `withCredentials: true`,
- renova a sessão uma única vez em caso de `401` via `/auth/refresh` e redireciona
-para o login se a renovação falhar. O endereço vem de
-`src/services/config.ts`, que deriva tudo de `VITE_API_URL`.
+renova a sessão uma única vez em caso de `401` via `/auth/refresh` e redireciona
+para o login se a renovação falhar. O `access_token` recebido no login fica só
+em memória (`definirTokenSessao`) e é enviado no header Bearer como reforço para
+o caso de o navegador bloquear cookies entre sites; nada é gravado em
+`localStorage`. Em desenvolvimento, `src/services/config.ts` usa `/api` e o Vite
+faz proxy para a porta 8000, mantendo cookies na mesma origem; em produção, o
+endereço vem de `VITE_API_URL`.
+
 
 `chamadoService.ts` concentra as chamadas de chamados. A criação usa timeout de
 25 segundos porque a classificação por IA pode levar alguns segundos. A listagem
@@ -437,7 +428,7 @@ Diferente do Chat IA, as mensagens aqui são persistidas no backend em
 ```text
 users
   id, nome, email, senha, status, role, unidade_id, setor_id,
-  area_atuacao, google_sub
+  area_atuacao, sessao_version
 
 tickets
   id, titulo, descricao, status, prioridade, tipo_problema,
@@ -549,5 +540,5 @@ Testes manuais recomendados no Swagger:
   sessions em deploy com múltiplos workers.
 - A busca na base de conhecimento é por palavras, não por embeddings.
 - O fluxo de chave mestre está desativado por padrão e pode ser removido.
-- Google OAuth, SMTP e IA generativa dependem de credenciais externas; sem elas,
-  o sistema opera com login por senha, reset sem envio e fallback local.
+- SMTP e IA generativa dependem de credenciais externas; sem elas, o sistema
+  opera com login por senha, reset sem envio e fallback local.

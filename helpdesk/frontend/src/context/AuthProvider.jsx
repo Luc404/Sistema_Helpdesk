@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AuthContext } from './auth-context';
 import { authStorage } from '../services/authStorage';
 import { authService } from '../services/authService';
+import { definirTokenSessao } from '../services/api';
 
 export const AuthProvider = ({ children }) => {
   const [usuario, setUsuario] = useState(() => authStorage.getUser());
@@ -19,6 +20,7 @@ export const AuthProvider = ({ children }) => {
           setUsuario(user);
         }
       } catch {
+        definirTokenSessao(null);
         authStorage.clear();
 
         if (!cancelado) {
@@ -41,6 +43,7 @@ export const AuthProvider = ({ children }) => {
   const login = async (email, senha) => {
     const dados = await authService.login({ email, senha });
 
+    definirTokenSessao(dados.access_token);
     authStorage.save(dados.user);
     setUsuario(dados.user);
 
@@ -50,6 +53,7 @@ export const AuthProvider = ({ children }) => {
   const loginMaster = async (chave) => {
     const dados = await authService.loginMasterKey(chave);
 
+    definirTokenSessao(dados.access_token);
     authStorage.save(dados.user);
     setUsuario(dados.user);
 
@@ -58,6 +62,7 @@ export const AuthProvider = ({ children }) => {
 
   const logout = async () => {
     await authService.logout();
+    definirTokenSessao(null);
     authStorage.clear();
     setUsuario(null);
   };
