@@ -15,7 +15,6 @@
 //   POST /auth/logout                 -> encerrar a sessão
 
 import { api } from './api';
-import { API_URL } from './config';
 
 // Corpo aceito por POST /auth/login (e também usado no cadastro).
 export interface LoginPayload {
@@ -61,24 +60,7 @@ export interface SituacaoToken {
     mensagem: string;
 }
 
-export interface GoogleStatus {
-    disponivel: boolean;
-}
-
 export const authService = {
-    googleUrl(): string {
-        return `${API_URL}/auth/google/login`;
-    },
-
-    async googleDisponivel(): Promise<boolean> {
-        try {
-            const response = await api.get<GoogleStatus>('/auth/google/status');
-            return response.data.disponivel;
-        } catch {
-            return false;
-        }
-    },
-
     // Autentica o usuário, define os cookies de sessão e devolve o perfil.
     // Erros esperados: 401 (e-mail ou senha errados) e 403 (conta inativa).
     async login(dados: LoginPayload): Promise<LoginResponse> {

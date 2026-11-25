@@ -69,12 +69,6 @@ class Settings(BaseSettings):
     REDIS_URL: str = ""
     WS_ALLOWED_ORIGINS: str = ""
 
-    GOOGLE_CLIENT_ID: str = ""
-    GOOGLE_CLIENT_SECRET: str = ""
-    GOOGLE_REDIRECT_URI: str = "http://127.0.0.1:8000/auth/google/callback"
-    GOOGLE_ALLOWED_DOMAIN: str = ""
-    GOOGLE_OAUTH_COOKIE_SECURE: bool = False
-
     SMTP_HOST: str = "smtp.gmail.com"
     SMTP_PORT: int = 587
     SMTP_USER: str = ""

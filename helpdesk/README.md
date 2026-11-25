@@ -355,7 +355,6 @@ Toda coluna nova precisa de uma função de migração em `main.py`.
 - Apenas administradores alteram `role` e `status` de usuários.
 - Usuário comum vê apenas os próprios chamados e cópias.
 - WebSockets validam origem e participação em grupo.
-- Callback Google não expõe token na URL.
 - O chat valida o acesso antes de usar o contexto de um chamado.
 - A chave da IA fica somente no backend e nunca em variáveis `VITE_*`.
 - Respostas do modelo são tratadas como texto puro no frontend.
@@ -555,7 +554,7 @@ Limitações atuais:
 - sem `REDIS_URL`, rate limit e WebSockets ficam locais ao processo;
 - o histórico do Chat IA não é persistido;
 - a busca da base de conhecimento é por palavras, não por embeddings;
-- Google, SMTP e IA generativa dependem de credenciais externas;
+- SMTP e IA generativa dependem de credenciais externas;
 - a migração precisa ser validada no PostgreSQL/Neon de produção.
 
 Próximos passos sugeridos:

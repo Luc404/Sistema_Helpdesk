@@ -40,7 +40,6 @@ class User(Base):
     nome = Column(String, nullable=False)                           # Nome completo
     data_nascimento = Column(Date, nullable=True)                   # Data de nascimento (opcional)
     email = Column(String, unique=True, index=True, nullable=False) # E-mail único (login)
-    google_sub = Column(String(255), unique=True, index=True, nullable=True)
     senha = Column(String, nullable=False)                          # Hash da senha (nunca texto puro)
     # Situação da conta: ATIVO entra no sistema, INATIVO é bloqueado.
     # O name="user_status" dá um nome único ao tipo enum no PostgreSQL.
