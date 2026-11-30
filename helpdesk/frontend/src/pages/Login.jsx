@@ -199,8 +199,6 @@ export default function Login() {
                   </button>
                 </div>
               ) : (
-                // Não pode ser um <form> aqui: já existe um <form> pai
-                // (o de e-mail+senha), e formulários aninhados são inválidos.
                 <div className="mt-3">
                   <div className="input-group">
                     <input
@@ -209,6 +207,12 @@ export default function Login() {
                       placeholder="Digite a chave mestre"
                       value={chave}
                       onChange={(e) => setChave(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          e.preventDefault();
+                          handleChaveMestre(e);
+                        }
+                      }}
                       autoFocus
                     />
                     <button
