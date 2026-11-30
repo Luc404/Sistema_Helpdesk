@@ -62,7 +62,7 @@ export const usuarioService = {
 
     // POST /users/ — exige perfil ADMIN. Cria sempre com role USUARIO;
     // para promover, chame "atualizar" com { role: 'TECNICO' } em seguida.
-    async criar(dados: { nome: string; email: string; senha: string; data_nascimento?: string | null; unidade_id?: number | null; setor_id?: number | null }): Promise<Usuario> {
+    async criar(dados: { nome: string; email: string; senha: string; data_nascimento?: string | null; unidade_id?: number | null; setor_id?: number | null; area_atuacao?: string | null }): Promise<Usuario> {
         const response = await api.post<Usuario>('/users/', dados);
         return response.data;
     },

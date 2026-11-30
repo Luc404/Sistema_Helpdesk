@@ -36,6 +36,15 @@ export interface Chamado {
     prioridade_justificativa?: string | null;
     prioridade_origem?: 'IA' | 'HIBRIDA' | 'REGRA' | 'MANUAL' | null;
     prioridade_classificada_em?: string | null;
+    resposta_ia?: string | null;
+    resolucao_validada?: boolean;
+    resolucao_validada_em?: string | null;
+    validada_por_id?: number | null;
+    requer_aprovacao_hardware?: boolean;
+    aprovacao_hardware?: 'APROVADO' | 'REPROVADO' | null;
+    aprovacao_hardware_justificativa?: string | null;
+    aprovado_por_id?: number | null;
+    aprovado_em?: string | null;
 }
 
 // Formato de GET /tickets/detalhes — mesmo Chamado, porém com os nomes
@@ -44,6 +53,7 @@ export interface Chamado {
 export interface ChamadoDetalhe extends Chamado {
     cliente_nome: string;
     cliente_setor: string | null;
+    cliente_setor_gerente_id?: number | null;
     tecnico_nome: string | null;
     servico_nome: string;
     unidade_nome: string;
@@ -60,6 +70,7 @@ export interface ChamadoCreate {
     tipo_problema: string;
     tecnico_id?: number | null;
     copia_user_ids?: number[];
+    requer_aprovacao_hardware?: boolean;
 }
 
 // Corpo do PUT /tickets/{id} (TicketUpdate — update parcial:

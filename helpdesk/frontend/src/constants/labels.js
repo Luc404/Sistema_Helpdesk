@@ -51,6 +51,13 @@ export const STATUS_COR = {
   CANCELADO: 'text-bg-secondary',  // Cinza: encerrado sem solução
 };
 
+export const STATUS_GRAFICO = {
+  ABERTO: '#f59e0b',
+  EM_ANDAMENTO: '#0d9488',
+  CONCLUIDO: '#16a34a',
+  CANCELADO: '#64748b',
+};
+
 // Tipos de problema aceitos pelo backend (ticket_schema.py)
 // O backend NÃO valida esse campo como enum: ele apenas exige que a
 // string seja enviada. "valor" é o que vai no corpo da requisição
