@@ -19,6 +19,7 @@
 import { useCallback, useState } from 'react';
 import { useRequisicao } from '../hooks/useRequisicao';
 import { setorService } from '../services/setorService';
+import { usuarioService } from '../services/usuarioService';
 import { traduzirErroApi } from '../services/erroApi';
 
 // Componente de cadastro e edição dos setores.
@@ -32,6 +33,9 @@ export const GerenciarSetores = () => {
   const { dados: setores, carregando, erro: erroLista, recarregar } =
     useRequisicao(carregarSetores);
 
+  const carregarUsuarios = useCallback(() => usuarioService.listar(), []);
+  const { dados: usuarios } = useRequisicao(carregarUsuarios);
+
   // ----- ESTADO DO FORMULÁRIO -----
 
   // Id do setor em edição. Null = o formulário está criando um novo.
@@ -39,6 +43,7 @@ export const GerenciarSetores = () => {
 
   // Nome digitado no formulário.
   const [nome, setNome] = useState('');
+  const [gerente, setGerente] = useState('');
 
   // Erro e sucesso das AÇÕES do formulário (criar/editar/remover).
   const [erro, setErro] = useState('');
@@ -64,17 +69,20 @@ export const GerenciarSetores = () => {
     setEnviando(true);
 
     try {
+      const gerenteId = gerente ? Number(gerente) : null;
+
       if (editandoId) {
-        await setorService.atualizar(editandoId, { nome: nome.trim() });
+        await setorService.atualizar(editandoId, { nome: nome.trim(), gerente_id: gerenteId });
         setSucesso('Setor atualizado com sucesso.');
       } else {
-        await setorService.criar({ nome: nome.trim() });
+        await setorService.criar({ nome: nome.trim(), gerente_id: gerenteId });
         setSucesso('Setor criado com sucesso.');
       }
 
       // Volta ao modo "criar" para o técnico poder cadastrar outro em seguida.
       setEditandoId(null);
       setNome('');
+      setGerente('');
 
       await recarregar();
     } catch (falha) {
@@ -91,12 +99,14 @@ export const GerenciarSetores = () => {
     setSucesso('');
     setEditandoId(setor.id);
     setNome(setor.nome);
+    setGerente(setor.gerente_id ? String(setor.gerente_id) : '');
   };
 
   // Sai do modo de edição e limpa o formulário.
   const cancelarEdicao = () => {
     setEditandoId(null);
     setNome('');
+    setGerente('');
     setErro('');
     setSucesso('');
   };
@@ -135,7 +145,7 @@ export const GerenciarSetores = () => {
   };
 
   return (
-    <div className="card p-3 border-secondary shadow-sm mb-4">
+    <div className="card p-3 border-0 shadow-sm mb-4">
       {/* Cabeçalho do bloco */}
       <div className="d-flex justify-content-center align-items-center text-center position-relative mb-3">
         <div>
@@ -180,7 +190,7 @@ export const GerenciarSetores = () => {
       {/* ----- FORMULÁRIO DE CRIAÇÃO / EDIÇÃO ----- */}
       <form onSubmit={handleSubmit} className="mb-3">
         <div className="row g-2 align-items-end">
-          <div className="col-md-9">
+          <div className="col-md-5">
             <label className="form-label small fw-bold" htmlFor="setorNome">
               Nome
             </label>
@@ -194,6 +204,28 @@ export const GerenciarSetores = () => {
               onChange={(e) => setNome(e.target.value)}
               required
             />
+          </div>
+
+          <div className="col-md-4">
+            <label className="form-label small fw-bold" htmlFor="setorGestor">
+              Gestor do setor
+            </label>
+            <select
+              id="setorGestor"
+              className="form-select form-select-sm"
+              value={gerente}
+              onChange={(e) => setGerente(e.target.value)}
+            >
+              <option value="">Sem gestor</option>
+              {usuarios
+                ?.filter((usuario) => usuario.status === 'ATIVO')
+                .map((usuario) => (
+                  <option key={usuario.id} value={usuario.id}>
+                    {usuario.nome} ({usuario.role})
+                  </option>
+                ))}
+            </select>
+            <small className="text-muted">O gestor aprova solicitações e gerencia serviços do setor.</small>
           </div>
 
           <div className="col-md-3 d-flex gap-2">
@@ -245,6 +277,7 @@ export const GerenciarSetores = () => {
             <thead className="table-light">
               <tr>
                 <th>Nome</th>
+                <th>Gestor</th>
                 <th style={{ width: '150px' }}>Ações</th>
               </tr>
             </thead>
@@ -252,6 +285,7 @@ export const GerenciarSetores = () => {
               {setores.map((setor) => (
                 <tr key={setor.id} className={editandoId === setor.id ? 'table-warning' : ''}>
                   <td className="fw-bold">{setor.nome}</td>
+                  <td>{setor.gerente_nome || '—'}</td>
                   <td className="text-center">
                     <div className="d-flex justify-content-center gap-1">
                       <button

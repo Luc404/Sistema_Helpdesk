@@ -45,6 +45,7 @@ export const CriarChamado = () => {
     duvida: '',        // vira tipo_problema ("duvida" | "defeito")
     copias: [],        // vira copia_user_ids (array de ids)
     descricao: '',     // obrigatória pela API
+    requer_aprovacao_hardware: false,
   }));
 
   // Mensagens de erro e de envio em andamento.
@@ -67,6 +68,11 @@ export const CriarChamado = () => {
     const { name, value } = e.target;
 
     setFormData((anterior) => ({ ...anterior, [name]: value }));
+  };
+
+  const handleCheckboxChange = (e) => {
+    const { name, checked } = e.target;
+    setFormData((anterior) => ({ ...anterior, [name]: checked }));
   };
 
   // Adiciona ou remove um id da lista de usuários em cópia.
@@ -123,6 +129,7 @@ export const CriarChamado = () => {
         unidade_id: Number(formData.unidade),
         tipo_problema: formData.duvida,
         copia_user_ids: formData.copias,
+        requer_aprovacao_hardware: formData.requer_aprovacao_hardware,
       });
 
       navigate('/meus-chamados');
@@ -317,6 +324,19 @@ export const CriarChamado = () => {
                   onChange={handleChange}
                   required
                 ></textarea>
+                <div className="form-check mt-3">
+                  <input
+                    id="requerAprovacaoHardware"
+                    name="requer_aprovacao_hardware"
+                    type="checkbox"
+                    className="form-check-input"
+                    checked={formData.requer_aprovacao_hardware}
+                    onChange={handleCheckboxChange}
+                  />
+                  <label className="form-check-label" htmlFor="requerAprovacaoHardware">
+                    Envolve troca de hardware — requer aprovação do gestor do setor
+                  </label>
+                </div>
               </div>
 
               {/* Botão de envio do formulário */}
