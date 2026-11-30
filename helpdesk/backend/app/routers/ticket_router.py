@@ -26,7 +26,7 @@ from app.schemas.ticket_schema import (
     TicketResponse,
     TicketDetalheResponse,
 )
-from app.services import ai_service, ticket_service
+from app.services import ai_service, ticket_service, ticket_fluxo_service
 from app.websocket_manager import manager
 
 router = APIRouter(prefix="/tickets", tags=["Tickets"])
@@ -88,6 +88,15 @@ async def create_ticket(data: TicketCreate, db: Session = Depends(get_db),
     )
 
     ticket = ticket_service.create_ticket(db, data, current_user, classificacao)
+
+    if data.tipo_problema == "duvida":
+        try:
+            ticket = await ticket_fluxo_service.registrar_resposta_ia_inicial(
+                db, ticket, current_user
+            )
+        except Exception as erro:
+            print(f"[tickets] Falha ao gerar resposta automática da IA: {erro}")
+
     # Avisa os painéis do ADMIN em tempo real (websocket /ws/tickets).
     await manager.broadcast_tickets(db)
     return ticket

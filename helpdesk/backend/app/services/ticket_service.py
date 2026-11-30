@@ -6,6 +6,7 @@
 # e a criação das cópias (usuários em cópia).
 
 from datetime import datetime, timezone
+from sqlalchemy import or_
 from sqlalchemy.orm import Session, aliased
 from fastapi import HTTPException
 
@@ -17,6 +18,7 @@ from app.models.user import User, RoleEnum
 from app.models.ticket_copia import TicketCopia
 from app.schemas.ticket_schema import TicketCreate, TicketUpdate
 from app.services.ai_service import ResultadoPrioridade
+from app.services.gestor_service import eh_gestor_do_cliente, setores_gerenciados_ids
 
 
 def get_ticket(db: Session, ticket_id: int) -> Ticket:
@@ -35,6 +37,8 @@ def query_visiveis(db: Session, current_user: User, status=None):
 
     Regras:
       - TÉCNICO e ADMIN: enxergam todos os chamados.
+      - GESTOR: os chamados dos clientes dos setores que ele gerencia,
+        além dos próprios e dos que está em cópia.
       - USUÁRIO: os que ele abriu + os que está em cópia.
     """
     query = db.query(Ticket)
@@ -47,10 +51,21 @@ def query_visiveis(db: Session, current_user: User, status=None):
             )
         ]
 
-        query = query.filter(
-            (Ticket.cliente_id == current_user.id)
-            | (Ticket.id.in_(ticket_ids_em_copia))
-        )
+        filtros = [
+            Ticket.cliente_id == current_user.id,
+            Ticket.id.in_(ticket_ids_em_copia),
+        ]
+
+        setores_ids = setores_gerenciados_ids(db, current_user)
+        if setores_ids:
+            clientes_ids = [
+                linha[0]
+                for linha in db.query(User.id).filter(User.setor_id.in_(setores_ids)).all()
+            ]
+            if clientes_ids:
+                filtros.append(Ticket.cliente_id.in_(clientes_ids))
+
+        query = query.filter(or_(*filtros))
 
     if status is not None:
         query = query.filter(Ticket.status == status)
@@ -150,6 +165,15 @@ def get_tickets_detalhe(
                 "prioridade_justificativa": t.prioridade_justificativa,
                 "prioridade_origem": t.prioridade_origem,
                 "prioridade_classificada_em": t.prioridade_classificada_em,
+                "resposta_ia": t.resposta_ia,
+                "resolucao_validada": t.resolucao_validada,
+                "resolucao_validada_em": t.resolucao_validada_em,
+                "validada_por_id": t.validada_por_id,
+                "requer_aprovacao_hardware": t.requer_aprovacao_hardware,
+                "aprovacao_hardware": t.aprovacao_hardware,
+                "aprovacao_hardware_justificativa": t.aprovacao_hardware_justificativa,
+                "aprovado_por_id": t.aprovado_por_id,
+                "aprovado_em": t.aprovado_em,
                 "tipo_problema": t.tipo_problema,
                 "data_criacao": t.data_criacao,
                 "data_atualizacao": t.data_atualizacao,
@@ -162,6 +186,7 @@ def get_tickets_detalhe(
                 "cliente_nome": cli.nome,
                 # outerjoin: cliente sem setor devolve None, não erro.
                 "cliente_setor": setor_cli.nome if setor_cli else None,
+                "cliente_setor_gerente_id": setor_cli.gerente_id if setor_cli else None,
                 # outerjoin: chamado sem técnico devolve None, não erro.
                 "tecnico_nome": tec.nome if tec else None,
                 "servico_nome": servico.nome,
@@ -208,6 +233,7 @@ def create_ticket(
         servico_id=data.servico_id,
         unidade_id=data.unidade_id,
         tipo_problema=data.tipo_problema,
+        requer_aprovacao_hardware=data.requer_aprovacao_hardware,
     )
     db.add(ticket)
     # flush() grava o INSERT sem fechar a transação: é o que faz o ticket.id
@@ -264,12 +290,17 @@ def can_access(db: Session, ticket_id: int, user: User) -> Ticket:
     """Verifica se o usuário pode acessar um ticket específico.
 
     - TÉCNICO e ADMIN: sempre podem.
+    - GESTOR: pode acessar chamados dos clientes do seu setor.
     - USUÁRIO: apenas se abriu o ticket ou está em cópia (senão -> 403).
     """
     ticket = get_ticket(db, ticket_id)
 
     # Técnico e admin enxergam qualquer chamado da fila.
     if user.role in (RoleEnum.TECNICO, RoleEnum.ADMIN):
+        return ticket
+
+    cliente = db.get(User, ticket.cliente_id)
+    if eh_gestor_do_cliente(db, user, cliente):
         return ticket
 
     # Para o usuário comum, basta estar na lista de cópias do ticket.
