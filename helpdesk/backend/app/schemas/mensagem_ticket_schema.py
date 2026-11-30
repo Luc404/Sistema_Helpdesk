@@ -32,3 +32,16 @@ class MensagemTicketResponse(BaseModel):
 class AprovacaoHardwareCreate(BaseModel):
     aprovado: bool
     justificativa: str | None = Field(default=None, max_length=2000)
+
+
+class ValidacaoResolucaoCreate(BaseModel):
+    validado: bool = True
+    feedback: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("feedback")
+    @classmethod
+    def normalizar_feedback(cls, valor: str | None) -> str | None:
+        if valor is None:
+            return None
+        feedback = valor.strip()
+        return feedback or None

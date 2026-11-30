@@ -67,6 +67,7 @@ class TicketResponse(BaseModel):
     resolucao_validada: bool = False
     resolucao_validada_em: Optional[datetime] = None
     validada_por_id: Optional[int] = None
+    feedback_resolucao: Optional[str] = None
     requer_aprovacao_hardware: bool = False
     aprovacao_hardware: Optional[str] = None
     aprovacao_hardware_justificativa: Optional[str] = None
@@ -121,6 +122,7 @@ class TicketDetalheResponse(BaseModel):
     resolucao_validada: bool = False
     resolucao_validada_em: Optional[datetime] = None
     validada_por_id: Optional[int] = None
+    feedback_resolucao: Optional[str] = None
     requer_aprovacao_hardware: bool = False
     aprovacao_hardware: Optional[str] = None
     aprovacao_hardware_justificativa: Optional[str] = None

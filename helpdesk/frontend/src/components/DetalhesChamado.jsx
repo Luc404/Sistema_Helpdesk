@@ -78,11 +78,12 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
   const podeValidar =
     chamado.status === 'CONCLUIDO' &&
     !chamado.resolucao_validada &&
-    (usuario?.role === 'ADMIN' || usuario?.id === chamado.cliente_id || ehGestor);
+    (usuario?.role === 'ADMIN' || usuario?.id === chamado.cliente_id);
   const podeAprovar =
     chamado.requer_aprovacao_hardware &&
     !chamado.aprovacao_hardware &&
     (usuario?.role === 'ADMIN' || ehGestor);
+  const [feedbackValidacao, setFeedbackValidacao] = useState('');
 
   const enviarMensagem = async (evento) => {
     evento.preventDefault();
@@ -107,13 +108,24 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
     }
   };
 
-  const validar = async () => {
+  const validar = async (validado) => {
     setErroAcao('');
     setMensagemAcao('');
 
+    const feedback = feedbackValidacao.trim();
+    if (!validado && !feedback) {
+      setErroAcao('Informe o feedback ao marcar que o chamado não foi resolvido.');
+      return;
+    }
+
     try {
-      await ticketFluxoService.validarResolucao(chamado.id);
-      setMensagemAcao('Resolução validada com sucesso.');
+      await ticketFluxoService.validarResolucao(chamado.id, validado, feedback);
+      setMensagemAcao(
+        validado
+          ? 'Resolução validada com sucesso.'
+          : 'Feedback enviado. O chamado voltou para em andamento.',
+      );
+      setFeedbackValidacao('');
       if (onAtualizado) await onAtualizado();
     } catch (falha) {
       setErroAcao(extrairErro(falha));
@@ -194,6 +206,15 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
           </div>
         )}
 
+        {chamado.feedback_resolucao && (
+          <div className="col-12">
+            <div className="alert alert-secondary py-2 small mb-0">
+              <strong>Feedback da validação</strong>
+              <div className="mt-1">{chamado.feedback_resolucao}</div>
+            </div>
+          </div>
+        )}
+
         {chamado.requer_aprovacao_hardware && (
           <div className="col-12">
             <div className="border rounded p-3 bg-light">
@@ -245,10 +266,29 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
 
         {podeValidar && (
           <div className="col-12">
-            <button type="button" className="btn btn-outline-success btn-sm" onClick={validar}>
-              <i className="bi bi-check2-circle me-1"></i>
-              Validar resolução
-            </button>
+            <div className="border rounded p-3 bg-light">
+              <strong>Validação da resolução</strong>
+              <p className="small text-muted mb-2">
+                O técnico marcou como concluído. Confirme se foi resolvido e deixe um feedback.
+              </p>
+              <textarea
+                className="form-control form-control-sm mb-2"
+                rows={3}
+                placeholder="Como foi a resolução? Se não resolveu, explique o que ainda falta."
+                value={feedbackValidacao}
+                onChange={(evento) => setFeedbackValidacao(evento.target.value)}
+              />
+              <div className="d-flex gap-2 flex-wrap">
+                <button type="button" className="btn btn-success btn-sm" onClick={() => validar(true)}>
+                  <i className="bi bi-check2-circle me-1"></i>
+                  Resolvido
+                </button>
+                <button type="button" className="btn btn-outline-danger btn-sm" onClick={() => validar(false)}>
+                  <i className="bi bi-x-circle me-1"></i>
+                  Não resolvido
+                </button>
+              </div>
+            </div>
           </div>
         )}
 

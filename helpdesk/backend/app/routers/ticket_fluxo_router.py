@@ -8,6 +8,7 @@ from app.schemas.mensagem_ticket_schema import (
     AprovacaoHardwareCreate,
     MensagemTicketCreate,
     MensagemTicketResponse,
+    ValidacaoResolucaoCreate,
 )
 from app.schemas.ticket_schema import TicketResponse
 from app.services import ticket_fluxo_service
@@ -42,10 +43,14 @@ async def enviar_mensagem(
 @router.post("/{ticket_id}/validar-resolucao", response_model=TicketResponse)
 async def validar_resolucao(
     ticket_id: int,
+    dados: ValidacaoResolucaoCreate | None = None,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
 ):
-    ticket = ticket_fluxo_service.validar_resolucao(db, ticket_id, current_user)
+    payload = dados or ValidacaoResolucaoCreate()
+    ticket = ticket_fluxo_service.validar_resolucao(
+        db, ticket_id, current_user, payload.validado, payload.feedback
+    )
     await manager.broadcast_tickets(db)
     return ticket
 

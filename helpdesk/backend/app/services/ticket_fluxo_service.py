@@ -138,7 +138,9 @@ def usuario_e_gestor_do_cliente(db: Session, ticket, usuario: User) -> bool:
     return eh_gestor_do_cliente(db, usuario, db.get(User, ticket.cliente_id))
 
 
-def validar_resolucao(db: Session, ticket_id: int, usuario: User):
+def validar_resolucao(
+    db: Session, ticket_id: int, usuario: User, validado: bool = True, feedback: str | None = None
+):
     ticket = ticket_service.can_access(db, ticket_id, usuario)
 
     if ticket.status != StatusEnum.CONCLUIDO:
@@ -147,19 +149,27 @@ def validar_resolucao(db: Session, ticket_id: int, usuario: User):
             detail="Só é possível validar um chamado concluído",
         )
 
-    if (
-        ticket.cliente_id != usuario.id
-        and usuario.role != RoleEnum.ADMIN
-        and not usuario_e_gestor_do_cliente(db, ticket, usuario)
-    ):
+    if ticket.cliente_id != usuario.id and usuario.role != RoleEnum.ADMIN:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Você não tem permissão para validar este chamado",
+            detail="Apenas o solicitante ou um administrador pode validar este chamado",
         )
+
+    if not validado:
+        ticket.resolucao_validada = False
+        ticket.resolucao_validada_em = None
+        ticket.validada_por_id = None
+        ticket.status = StatusEnum.EM_ANDAMENTO
+        ticket.feedback_resolucao = (feedback or "").strip() or None
+        ticket.data_atualizacao = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(ticket)
+        return ticket
 
     ticket.resolucao_validada = True
     ticket.resolucao_validada_em = datetime.now(timezone.utc)
     ticket.validada_por_id = usuario.id
+    ticket.feedback_resolucao = (feedback or "").strip() or None
     ticket.data_atualizacao = datetime.now(timezone.utc)
     db.commit()
     db.refresh(ticket)

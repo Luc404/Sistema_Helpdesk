@@ -40,6 +40,7 @@ export interface Chamado {
     resolucao_validada?: boolean;
     resolucao_validada_em?: string | null;
     validada_por_id?: number | null;
+    feedback_resolucao?: string | null;
     requer_aprovacao_hardware?: boolean;
     aprovacao_hardware?: 'APROVADO' | 'REPROVADO' | null;
     aprovacao_hardware_justificativa?: string | null;

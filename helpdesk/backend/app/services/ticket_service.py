@@ -169,6 +169,7 @@ def get_tickets_detalhe(
                 "resolucao_validada": t.resolucao_validada,
                 "resolucao_validada_em": t.resolucao_validada_em,
                 "validada_por_id": t.validada_por_id,
+                "feedback_resolucao": t.feedback_resolucao,
                 "requer_aprovacao_hardware": t.requer_aprovacao_hardware,
                 "aprovacao_hardware": t.aprovacao_hardware,
                 "aprovacao_hardware_justificativa": t.aprovacao_hardware_justificativa,

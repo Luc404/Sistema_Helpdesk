@@ -31,8 +31,11 @@ export const ticketFluxoService = {
         return response.data;
     },
 
-    async validarResolucao(ticketId: number): Promise<Chamado> {
-        const response = await api.post<Chamado>(`/tickets/${ticketId}/validar-resolucao`);
+    async validarResolucao(ticketId: number, validado = true, feedback?: string): Promise<Chamado> {
+        const response = await api.post<Chamado>(`/tickets/${ticketId}/validar-resolucao`, {
+            validado,
+            feedback: feedback?.trim() || undefined,
+        });
         return response.data;
     },
 

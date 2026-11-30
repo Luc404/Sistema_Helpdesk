@@ -63,6 +63,7 @@ class Ticket(Base):
     resolucao_validada = Column(Boolean, nullable=False, default=False, server_default="0")
     resolucao_validada_em = Column(DateTime(timezone=True), nullable=True)
     validada_por_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    feedback_resolucao = Column(Text, nullable=True)
     requer_aprovacao_hardware = Column(Boolean, nullable=False, default=False, server_default="0")
     aprovacao_hardware = Column(String(20), nullable=True)
     aprovacao_hardware_justificativa = Column(Text, nullable=True)
