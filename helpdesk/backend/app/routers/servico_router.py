@@ -13,8 +13,8 @@ from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.dependencies import require_roles
-from app.models.user import RoleEnum
+from app.dependencies import get_current_user, require_gestor_ou_role
+from app.models.user import RoleEnum, User
 from app.schemas.servico_schema import ServicoCreate, ServicoUpdate, ServicoResponse
 from app.services import servico_service
 
@@ -40,24 +40,17 @@ async def list_servicos(db: Session = Depends(get_db)):
 # ROTA: POST /servicos  ->  Criar serviço
 # ----------------------------------------------------------
 @router.post("/", response_model=ServicoResponse, status_code=status.HTTP_201_CREATED,
-             dependencies=[Depends(require_roles(RoleEnum.TECNICO))])
-async def create_servico(data: ServicoCreate, db: Session = Depends(get_db)):
+             dependencies=[Depends(require_gestor_ou_role(RoleEnum.TECNICO, RoleEnum.ADMIN))])
+async def create_servico(
+    data: ServicoCreate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
     FUNCIONALIDADE: Cadastra um novo serviço disponível para chamados.
-    Acesso: somente TÉCNICO.
-
-    Body esperado (JSON):
-        {
-          "nome": "Treinamento Básico",
-          "descricao": "Treinamento de uso do sistema",
-          "icone": "bi-easel"          // opcional
-        }
-
-    Respostas:
-      201 → serviço criado.
-      403 → usuário logado não é técnico.
+    Acesso: ADMIN, TÉCNICO ou gestor de setor.
     """
-    return servico_service.create_servico(db, data)
+    return servico_service.create_servico(db, data, current_user)
 
 
 # ----------------------------------------------------------
@@ -83,41 +76,32 @@ async def get_servico(servico_id: int, db: Session = Depends(get_db)):
 # ROTA: PUT /servicos/{servico_id}  ->  Editar serviço
 # ----------------------------------------------------------
 @router.put("/{servico_id}", response_model=ServicoResponse,
-            dependencies=[Depends(require_roles(RoleEnum.TECNICO))])
-async def update_servico(servico_id: int, data: ServicoUpdate, db: Session = Depends(get_db)):
+            dependencies=[Depends(require_gestor_ou_role(RoleEnum.TECNICO, RoleEnum.ADMIN))])
+async def update_servico(
+    servico_id: int,
+    data: ServicoUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
     FUNCIONALIDADE: Edita um serviço (update parcial).
-    Acesso: somente TÉCNICO.
-
-    Parâmetro de URL:
-      - servico_id (int): id do serviço a ser editado.
-
-    Body esperado (JSON):
-      Envie SOMENTE os campos que deseja alterar; campos vazios/nulos
-      não sobrescrevem o valor atual.
-
-    Respostas:
-      200 → serviço atualizado.
-      403 → usuário não é técnico.
-      404 → serviço não encontrado.
-      422 → body sem nenhum campo válido.
+    Acesso: ADMIN, TÉCNICO ou gestor de setor.
     """
-    return servico_service.update_servico(db, servico_id, data)
+    return servico_service.update_servico(db, servico_id, data, current_user)
 
 
 # ----------------------------------------------------------
 # ROTA: DELETE /servicos/{servico_id}  ->  Remover serviço
 # ----------------------------------------------------------
 @router.delete("/{servico_id}", status_code=status.HTTP_204_NO_CONTENT,
-              dependencies=[Depends(require_roles(RoleEnum.TECNICO))])
-async def delete_servico(servico_id: int, db: Session = Depends(get_db)):
+              dependencies=[Depends(require_gestor_ou_role(RoleEnum.TECNICO, RoleEnum.ADMIN))])
+async def delete_servico(
+    servico_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
     FUNCIONALIDADE: Remove um serviço do sistema.
-    Acesso: somente TÉCNICO.
-
-    Respostas:
-      204 → removido com sucesso.
-      403 → usuário não é técnico.
-      404 → serviço não encontrado.
+    Acesso: ADMIN, TÉCNICO ou gestor de setor.
     """
-    servico_service.delete_servico(db, servico_id)
+    servico_service.delete_servico(db, servico_id, current_user)

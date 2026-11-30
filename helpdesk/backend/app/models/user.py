@@ -70,7 +70,7 @@ class User(Base):
         "Ticket", back_populates="tecnico", foreign_keys="Ticket.tecnico_id"
     )
     unidade = relationship("Unidade", back_populates="usuarios")
-    setor = relationship("Setor", back_populates="usuarios")
+    setor = relationship("Setor", back_populates="usuarios", foreign_keys=[setor_id])
     # Cópias de ticket nas quais o usuário foi marcado.
     copias_ticket = relationship(
         "TicketCopia", back_populates="user", foreign_keys="TicketCopia.user_id"

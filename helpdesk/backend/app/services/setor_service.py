@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
 from app.models.setor import Setor
+from app.models.user import User
 from app.schemas.setor_schema import SetorCreate, SetorUpdate
 
 
@@ -31,6 +32,28 @@ def get_setores(db: Session) -> list[Setor]:
     return db.query(Setor).all()
 
 
+def _validar_gerente(db: Session, gerente_id: int | None, setor_id: int | None = None) -> None:
+    if gerente_id is None:
+        return
+
+    gestor = db.query(User).filter(User.id == gerente_id).first()
+    if not gestor:
+        raise HTTPException(status_code=404, detail="Gestor não encontrado")
+
+    if gestor.status.value == "INATIVO":
+        raise HTTPException(status_code=400, detail="Gestor inativo não pode ser vinculado ao setor")
+
+    conflito = db.query(Setor).filter(
+        Setor.gerente_id == gerente_id,
+        Setor.id != setor_id,
+    ).first()
+    if conflito:
+        raise HTTPException(
+            status_code=409,
+            detail=f"Este usuário já é gestor do setor {conflito.nome}",
+        )
+
+
 def create_setor(db: Session, data: SetorCreate) -> Setor:
     """Cria um setor; rejeita nome duplicado (409)."""
     # unique=True no model já impediria a duplicata, mas o erro do banco
@@ -38,7 +61,8 @@ def create_setor(db: Session, data: SetorCreate) -> Setor:
     if db.query(Setor).filter(Setor.nome == data.nome).first():
         raise HTTPException(status_code=409, detail="Setor já cadastrado")
 
-    setor = Setor(nome=data.nome)
+    _validar_gerente(db, data.gerente_id)
+    setor = Setor(nome=data.nome, gerente_id=data.gerente_id)
 
     # Sequência padrão do projeto: add -> commit -> refresh.
     db.add(setor)
@@ -53,7 +77,14 @@ def update_setor(db: Session, setor_id: int, data: SetorUpdate) -> Setor:
     setor = get_setor(db, setor_id)
 
     # Só os campos realmente enviados entram na troca.
-    updates = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
+    updates = {
+        k: v
+        for k, v in data.model_dump(exclude_unset=True).items()
+        if v is not None or k == "gerente_id"
+    }
+
+    if "gerente_id" in updates:
+        _validar_gerente(db, updates["gerente_id"], setor_id)
 
     # Aplica cada campo alterado no objeto do ORM.
     for key, value in updates.items():

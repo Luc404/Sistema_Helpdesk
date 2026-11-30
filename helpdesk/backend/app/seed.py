@@ -131,6 +131,9 @@ def garantir_servicos(db: Session) -> list[Servico]:
 # técnico atende chamados de TI, então seu setor padrão é esse.
 SETORES_PADRAO = [
     "Suporte de TI",
+    "RH",
+    "Contabilidade",
+    "Logística",
 ]
 
 
@@ -142,8 +145,14 @@ def garantir_setores(db: Session) -> list:
     """
     setores = []
 
+    aliases = {"RH": "Recursos Humanos"}
+
     for nome in SETORES_PADRAO:
-        existente = db.query(Setor).filter(Setor.nome == nome).first()
+        nomes = [nome]
+        if nome in aliases:
+            nomes.append(aliases[nome])
+
+        existente = db.query(Setor).filter(Setor.nome.in_(nomes)).first()
 
         if existente:
             setores.append(existente)

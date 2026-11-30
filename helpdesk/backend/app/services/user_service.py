@@ -183,5 +183,9 @@ def delete_user(db: Session, user_id: int) -> None:
     # 404 sai daqui se o usuário não existir.
     user = get_user(db, user_id)
 
+    db.query(Setor).filter(Setor.gerente_id == user.id).update(
+        {Setor.gerente_id: None}, synchronize_session=False
+    )
+
     db.delete(user)
     db.commit()
