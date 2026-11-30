@@ -69,7 +69,6 @@ export interface ChamadoCreate {
     servico_id: number;
     unidade_id: number;
     tipo_problema: string;
-    tecnico_id?: number | null;
     copia_user_ids?: number[];
     requer_aprovacao_hardware?: boolean;
 }
