@@ -8,7 +8,6 @@ import {
   STATUS_LABEL,
   STATUS_COR,
   STATUS_OPCOES,
-  STATUS_GRAFICO,
   PRIORIDADE_LABEL,
   PRIORIDADE_COR,
   PRIORIDADE_PESO,
@@ -72,23 +71,10 @@ export const GestorHome = () => {
     [chamadosFiltrados],
   );
 
-  const grafico = useMemo(() => {
-    const total = chamados.length || 1;
-    const resultado = STATUS_OPCOES.reduce(
-      (acumulado, status) => {
-        const quantidade = chamados.filter((chamado) => chamado.status === status).length;
-        const inicio = (acumulado.fim / total) * 100;
-        const novoFim = acumulado.fim + quantidade;
-        const fim = (novoFim / total) * 100;
-        return {
-          fim: novoFim,
-          partes: [...acumulado.partes, `${STATUS_GRAFICO[status]} ${inicio}% ${fim}%`],
-        };
-      },
-      { fim: 0, partes: [] },
-    );
-    return `conic-gradient(${resultado.partes.join(', ')})`;
-  }, [chamados]);
+  const totaisStatus = useMemo(
+    () => Object.fromEntries(STATUS_OPCOES.map((status) => [status, chamados.filter((c) => c.status === status).length])),
+    [chamados],
+  );
 
   const alterarStatus = async (chamado, novoStatus) => {
     if (!chamado || chamado.status === novoStatus) return;
@@ -134,40 +120,22 @@ export const GestorHome = () => {
         </div>
 
         <div className="row g-3 mb-4">
-          <div className="col-lg-4">
-            <div className="card border-0 shadow-sm h-100">
-              <div className="card-body d-flex align-items-center gap-3">
-                <div className="rounded-circle" style={{ width: 120, height: 120, background: grafico }}></div>
-                <div className="small">
-                  {STATUS_OPCOES.map((status) => (
-                    <div key={status} className="d-flex align-items-center gap-2 mb-1">
-                      <span className="d-inline-block rounded-circle" style={{ width: 10, height: 10, background: STATUS_GRAFICO[status] }}></span>
-                      <span>{STATUS_LABEL[status]}: {chamados.filter((c) => c.status === status).length}</span>
-                    </div>
-                  ))}
+          {[
+            { rotulo: 'Chamados do setor', valor: chamados.length, icone: 'bi-collection', cor: 'text-primary' },
+            { rotulo: 'Aprovações pendentes', valor: pendentes.length, icone: 'bi-cpu', cor: 'text-warning' },
+            { rotulo: 'Concluídos', valor: totaisStatus.CONCLUIDO || 0, icone: 'bi-check-circle', cor: 'text-success' },
+            { rotulo: 'Abertos', valor: totaisStatus.ABERTO || 0, icone: 'bi-folder2-open', cor: 'text-secondary' },
+          ].map((card) => (
+            <div key={card.rotulo} className="col-md-6 col-xl-3">
+              <div className="card border-0 shadow-sm h-100">
+                <div className="card-body">
+                  <div className={`fs-3 ${card.cor}`}><i className={`bi ${card.icone}`}></i></div>
+                  <div className="fs-2 fw-bold">{card.valor}</div>
+                  <div className="text-muted small">{card.rotulo}</div>
                 </div>
               </div>
             </div>
-          </div>
-          <div className="col-lg-8">
-            <div className="row g-3">
-              {[
-                { rotulo: 'Chamados do setor', valor: chamados.length, icone: 'bi-collection', cor: 'text-primary' },
-                { rotulo: 'Aprovações pendentes', valor: pendentes.length, icone: 'bi-cpu', cor: 'text-warning' },
-                { rotulo: 'Concluídos', valor: chamados.filter((c) => c.status === 'CONCLUIDO').length, icone: 'bi-check-circle', cor: 'text-success' },
-              ].map((card) => (
-                <div key={card.rotulo} className="col-md-4">
-                  <div className="card border-0 shadow-sm h-100">
-                    <div className="card-body">
-                      <div className={`fs-3 ${card.cor}`}><i className={`bi ${card.icone}`}></i></div>
-                      <div className="fs-2 fw-bold">{card.valor}</div>
-                      <div className="text-muted small">{card.rotulo}</div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          ))}
         </div>
 
         {(erro || erroAcao) && (

@@ -8,7 +8,6 @@ import {
   STATUS_LABEL,
   STATUS_COR,
   STATUS_OPCOES,
-  STATUS_GRAFICO,
   PRIORIDADE_LABEL,
   PRIORIDADE_COR,
   PRIORIDADE_PESO,
@@ -71,26 +70,10 @@ export const ChamadosTecnico = () => {
     [chamadosFiltrados],
   );
 
-  const graffiti = useMemo(() => {
-    const total = chamados.length || 1;
-
-    const resultado = STATUS_OPCOES.reduce(
-      (acumulado, status) => {
-        const quantidade = chamados.filter((chamado) => chamado.status === status).length;
-        const inicio = (acumulado.fim / total) * 100;
-        const novoFim = acumulado.fim + quantidade;
-        const fim = (novoFim / total) * 100;
-
-        return {
-          fim: novoFim,
-          partes: [...acumulado.partes, `${STATUS_GRAFICO[status]} ${inicio}% ${fim}%`],
-        };
-      },
-      { fim: 0, partes: [] },
-    );
-
-    return `conic-gradient(${resultado.partes.join(', ')})`;
-  }, [chamados]);
+  const totaisStatus = useMemo(
+    () => Object.fromEntries(STATUS_OPCOES.map((status) => [status, chamados.filter((c) => c.status === status).length])),
+    [chamados],
+  );
 
   const alterarStatus = async (chamado, novoStatus) => {
     if (!podeGerenciar || !chamado || chamado.status === novoStatus) return;
@@ -139,36 +122,22 @@ export const ChamadosTecnico = () => {
           />
         </div>
 
-        <div className="row g-3 mb-3 align-items-stretch">
-          <div className="col-lg-4">
-            <div className="card border-0 shadow-sm h-100">
-              <div className="card-body d-flex align-items-center gap-3">
-                <div className="rounded-circle border" style={{ width: 120, height: 120, background: graffiti }} aria-label="Gráfico de status dos chamados"></div>
-                <div className="small">
-                  {STATUS_OPCOES.map((status) => (
-                    <div key={status} className="d-flex align-items-center gap-2 mb-1">
-                      <span className="d-inline-block rounded-circle" style={{ width: 10, height: 10, background: STATUS_GRAFICO[status] }}></span>
-                      <span>{STATUS_LABEL[status]}: {chamados.filter((c) => c.status === status).length}</span>
-                    </div>
-                  ))}
+        <div className="row g-3 mb-4">
+          {[
+            { rotulo: 'Total', valor: chamados.length, cor: 'text-primary' },
+            { rotulo: 'Abertos', valor: totaisStatus.ABERTO || 0, cor: 'text-warning' },
+            { rotulo: 'Em andamento', valor: totaisStatus.EM_ANDAMENTO || 0, cor: 'text-info' },
+            { rotulo: 'Concluídos', valor: totaisStatus.CONCLUIDO || 0, cor: 'text-success' },
+          ].map((card) => (
+            <div key={card.rotulo} className="col-6 col-xl-3">
+              <div className="card border-0 shadow-sm h-100">
+                <div className="card-body text-center">
+                  <div className="small text-muted">{card.rotulo}</div>
+                  <div className={`fs-3 fw-bold ${card.cor}`}>{card.valor}</div>
                 </div>
               </div>
             </div>
-          </div>
-          <div className="col-lg-8">
-            <div className="row g-3 h-100">
-              {STATUS_OPCOES.map((status) => (
-                <div key={status} className="col-sm-4">
-                  <div className="card border-0 shadow-sm h-100">
-                    <div className="card-body text-center">
-                      <div className="small text-muted">{STATUS_LABEL[status]}</div>
-                      <div className="fs-3 fw-bold">{chamados.filter((c) => c.status === status).length}</div>
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
+          ))}
         </div>
 
         {carregando && <p className="text-center text-muted">Carregando chamados...</p>}
@@ -191,17 +160,7 @@ export const ChamadosTecnico = () => {
           >
             <div className="card h-100 border-0 shadow-sm">
               <div className="card-header bg-white d-flex justify-content-between align-items-center">
-                <span className="fw-bold">
-                  <span
-                    className="d-inline-block rounded-circle me-2"
-                    style={{
-                      width: 10,
-                      height: 10,
-                      backgroundColor: STATUS_GRAFICO[status],
-                    }}
-                  />
-                  {STATUS_LABEL[status]}
-                </span>
+                <span className="fw-bold">{STATUS_LABEL[status]}</span>
                 <span className={`badge ${STATUS_COR[status]}`}>{porStatus[status].length}</span>
               </div>
 
