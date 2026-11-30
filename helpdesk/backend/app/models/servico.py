@@ -26,3 +26,6 @@ class Servico(Base):
 
     # Relacionamento: lista de tickets abertos para este serviço.
     tickets = relationship("Ticket", back_populates="servico")
+    tecnicos_habilitados = relationship(
+        "TecnicoServico", back_populates="servico", cascade="all, delete-orphan"
+    )

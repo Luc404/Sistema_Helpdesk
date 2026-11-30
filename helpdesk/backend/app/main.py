@@ -42,6 +42,7 @@ from app.models import (
     mensagem_ticket,
     contato,
     grupo_conversa,
+    tecnico_servico,
 )
 
 # Importa os routers de cada grupo de endpoints.
@@ -144,6 +145,31 @@ def garantir_coluna_sessao_version(db_engine) -> None:
         conexao.execute(
             text("ALTER TABLE users ADD COLUMN sessao_version INTEGER NOT NULL DEFAULT 0")
         )
+
+
+def garantir_indice_unico_tecnico_servicos(db_engine) -> None:
+    if "tecnico_servicos" not in inspect(db_engine).get_table_names():
+        return
+    with db_engine.begin() as conexao:
+        duplicatas = conexao.execute(
+            text(
+                "SELECT 1 FROM tecnico_servicos "
+                "GROUP BY user_id, servico_id HAVING COUNT(*) > 1 LIMIT 1"
+            )
+        ).first()
+        if duplicatas:
+            return
+        indices = {
+            i["name"]
+            for i in inspect(db_engine).get_indexes("tecnico_servicos")
+        }
+        if "uq_tecnico_servicos_user_servico" not in indices:
+            conexao.execute(
+                text(
+                    "CREATE UNIQUE INDEX IF NOT EXISTS uq_tecnico_servicos_user_servico "
+                    "ON tecnico_servicos(user_id, servico_id)"
+                )
+            )
 
 
 def garantir_indice_unico_ticket_copias(db_engine) -> None:
@@ -347,6 +373,7 @@ async def lifespan(app: FastAPI):
     garantir_coluna_setor(engine)
     garantir_colunas_lotacao_tecnico(engine)
     garantir_coluna_sessao_version(engine)
+    garantir_indice_unico_tecnico_servicos(engine)
     garantir_indice_unico_ticket_copias(engine)
     garantir_colunas_prioridade_ia(engine)
     garantir_coluna_gerente_setor(engine)

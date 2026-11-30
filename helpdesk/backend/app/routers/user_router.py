@@ -27,6 +27,12 @@ from app.models.user import User, RoleEnum
 from app.schemas.user_schema import UserCreate, UserUpdate, UserResponse
 from app.services import user_service, convidado_service
 
+
+def _user_response(db: Session, user: User) -> dict:
+    data = UserResponse.model_validate(user).model_dump()
+    data["servicos_ids"] = user_service.get_servicos_ids(db, user.id)
+    return data
+
 # Prefixo de todas as rotas deste arquivo + tag exibida no Swagger.
 router = APIRouter(prefix="/users", tags=["Usuário"])
 
@@ -83,7 +89,7 @@ async def create(user: UserCreate, db: Session = Depends(get_db)):
 
     novo_usuario = user_service.create_user(db, dados_cadastro, role=role)
     convidado_service.consumir_convite(db, user.email)
-    return novo_usuario
+    return _user_response(db, novo_usuario)
 
 
 # ----------------------------------------------------------
@@ -103,7 +109,7 @@ async def list_users(db: Session = Depends(get_db)):
       200 → lista de usuários (array JSON).
       401 → não autenticado.
     """
-    return user_service.get_users(db)
+    return [_user_response(db, u) for u in user_service.get_users(db)]
 
 
 # ----------------------------------------------------------
@@ -124,7 +130,7 @@ async def get_users(user_id: int, db: Session = Depends(get_db)):
       401 → não autenticado.
       404 → usuário não encontrado.
     """
-    return user_service.get_user(db, user_id)
+    return _user_response(db, user_service.get_user(db, user_id))
 
 
 # ----------------------------------------------------------
@@ -193,7 +199,7 @@ async def update(user_id: int, user: UserUpdate, db: Session = Depends(get_db),
                 detail=f"Você não pode alterar: {', '.join(sorted(indevidos))}",
             )
 
-    return user_service.update_user(db, user_id, user)
+    return _user_response(db, user_service.update_user(db, user_id, user))
 
 
 # ----------------------------------------------------------

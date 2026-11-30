@@ -27,7 +27,6 @@ class TicketCreate(BaseModel):
     servico_id: int                  # Serviço solicitado
     unidade_id: int                  # Unidade relacionada ao chamado
     tipo_problema: TipoProblema      # "duvida" ou "defeito"
-    tecnico_id: Optional[int] = None # Técnico já pode ser indicado na abertura
     copia_user_ids: Optional[list[int]] = None  # Usuários em cópia
     requer_aprovacao_hardware: bool = False     # Troca de hardware precisa de gestor
 

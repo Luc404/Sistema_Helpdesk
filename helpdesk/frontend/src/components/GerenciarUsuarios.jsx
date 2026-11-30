@@ -40,6 +40,7 @@ export const GerenciarUsuarios = () => {
     status: 'ATIVO',
     area: '',
     setorGerenciado: '',
+    servicosIds: [],
   });
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
@@ -68,6 +69,7 @@ export const GerenciarUsuarios = () => {
       status: 'ATIVO',
       area: '',
       setorGerenciado: '',
+      servicosIds: [],
     });
   };
 
@@ -99,6 +101,7 @@ export const GerenciarUsuarios = () => {
       const area = form.role === 'TECNICO' ? form.area.trim() || null : null;
       const roleApi = form.role === 'GESTOR' ? 'USUARIO' : form.role;
       const setorGerenciadoId = form.setorGerenciado ? Number(form.setorGerenciado) : null;
+      const servicosIds = form.role === 'TECNICO' ? form.servicosIds.map(Number) : [];
 
       let usuarioId = editandoId;
       if (editandoId) {
@@ -110,6 +113,7 @@ export const GerenciarUsuarios = () => {
           role: roleApi,
           status: form.status,
           area_atuacao: area,
+          servicos_ids: servicosIds,
           ...(form.senha ? { senha: form.senha } : {}),
         });
       } else {
@@ -120,12 +124,14 @@ export const GerenciarUsuarios = () => {
           unidade_id: unidadeId,
           setor_id: setorId,
           area_atuacao: area,
+          servicos_ids: servicosIds,
         });
         usuarioId = criado.id;
         if (roleApi !== 'USUARIO' || form.status !== 'ATIVO') {
           await usuarioService.atualizar(criado.id, {
             role: roleApi,
             status: form.status,
+            servicos_ids: servicosIds,
           });
         }
       }
@@ -160,6 +166,7 @@ export const GerenciarUsuarios = () => {
       status: usuario.status,
       area: usuario.area_atuacao || '',
       setorGerenciado: setorGerenciado ? String(setorGerenciado.id) : '',
+      servicosIds: usuario.servicos_ids || [],
     });
   };
 
@@ -314,21 +321,46 @@ export const GerenciarUsuarios = () => {
           </div>
 
           {form.role === 'TECNICO' && (
-            <div className="col-md-4">
-              <label className="form-label small fw-bold" htmlFor="usuarioArea">Área de atuação</label>
-              <select
-                id="usuarioArea"
-                name="area"
-                className="form-select form-select-sm"
-                value={form.area}
-                onChange={handleChange}
-              >
-                <option value="">Sem área definida</option>
-                {servicos?.map((item) => (
-                  <option key={item.id} value={item.nome}>{item.nome}</option>
-                ))}
-              </select>
-            </div>
+            <>
+              <div className="col-md-4">
+                <label className="form-label small fw-bold" htmlFor="usuarioArea">Área de atuação</label>
+                <select
+                  id="usuarioArea"
+                  name="area"
+                  className="form-select form-select-sm"
+                  value={form.area}
+                  onChange={handleChange}
+                >
+                  <option value="">Sem área definida</option>
+                  {servicos?.map((item) => (
+                    <option key={item.id} value={item.nome}>{item.nome}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="col-md-8">
+                <label className="form-label small fw-bold">Serviços que o técnico atende (para roteamento IA)</label>
+                <div className="border rounded p-2 bg-white" style={{ maxHeight: 140, overflowY: 'auto' }}>
+                  {servicos?.map((item) => (
+                    <div className="form-check" key={item.id}>
+                      <input
+                        className="form-check-input"
+                        type="checkbox"
+                        id={`servico-tec-${item.id}`}
+                        checked={form.servicosIds.includes(item.id)}
+                        onChange={() => setForm((a) => ({
+                          ...a,
+                          servicosIds: a.servicosIds.includes(item.id)
+                            ? a.servicosIds.filter((id) => id !== item.id)
+                            : [...a.servicosIds, item.id],
+                        }))}
+                      />
+                      <label className="form-check-label small" htmlFor={`servico-tec-${item.id}`}>{item.nome}</label>
+                    </div>
+                  ))}
+                  {!servicos?.length && <span className="text-muted small">Nenhum serviço cadastrado.</span>}
+                </div>
+              </div>
+            </>
           )}
 
           {form.role === 'GESTOR' && (

@@ -6,7 +6,7 @@
 # e a criação das cópias (usuários em cópia).
 
 from datetime import datetime, timezone
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, aliased
 from fastapi import HTTPException
 
@@ -14,8 +14,9 @@ from app.models.servico import Servico
 from app.models.setor import Setor
 from app.models.ticket import Ticket, StatusEnum
 from app.models.unidade import Unidade
-from app.models.user import User, RoleEnum
+from app.models.user import User, RoleEnum, StatusEnum as UserStatusEnum
 from app.models.ticket_copia import TicketCopia
+from app.models.tecnico_servico import TecnicoServico
 from app.schemas.ticket_schema import TicketCreate, TicketUpdate
 from app.services.ai_service import ResultadoPrioridade
 from app.services.gestor_service import eh_gestor_do_cliente, setores_gerenciados_ids
@@ -198,6 +199,33 @@ def get_tickets_detalhe(
     return tickets
 
 
+def _selecionar_tecnico_automatico(db: Session, servico_id: int) -> int | None:
+    """Seleciona o técnico mais apto para o serviço.
+
+    Critério: técnico ATIVO habilitado no serviço, menor carga de chamados
+    ABERTO/EM_ANDAMENTO; desempate por menor id.
+    """
+    carga = (
+        db.query(Ticket.tecnico_id.label("tecnico_id"), func.count(Ticket.id).label("qtd"))
+        .filter(Ticket.status.in_([StatusEnum.ABERTO, StatusEnum.EM_ANDAMENTO]))
+        .filter(Ticket.tecnico_id.isnot(None))
+        .group_by(Ticket.tecnico_id)
+        .subquery()
+    )
+
+    candidato = (
+        db.query(User.id)
+        .join(TecnicoServico, TecnicoServico.user_id == User.id)
+        .outerjoin(carga, carga.c.tecnico_id == User.id)
+        .filter(TecnicoServico.servico_id == servico_id)
+        .filter(User.role == RoleEnum.TECNICO)
+        .filter(User.status == UserStatusEnum.ATIVO)
+        .order_by(func.coalesce(carga.c.qtd, 0).asc(), User.id.asc())
+        .first()
+    )
+    return candidato[0] if candidato else None
+
+
 def create_ticket(
     db: Session,
     data: TicketCreate,
@@ -220,6 +248,8 @@ def create_ticket(
         if len(encontrados) != len(set(copia_ids)):
             raise HTTPException(status_code=404, detail="Usuário não encontrado")
 
+    tecnico_id = _selecionar_tecnico_automatico(db, data.servico_id)
+
     ticket = Ticket(
         titulo=data.titulo,
         descricao=data.descricao,
@@ -230,7 +260,7 @@ def create_ticket(
         prioridade_origem=classificacao.origem,
         prioridade_classificada_em=datetime.now(timezone.utc),
         cliente_id=cliente.id,
-        tecnico_id=data.tecnico_id,
+        tecnico_id=tecnico_id,
         servico_id=data.servico_id,
         unidade_id=data.unidade_id,
         tipo_problema=data.tipo_problema,
