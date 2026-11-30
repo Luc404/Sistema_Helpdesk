@@ -15,7 +15,7 @@
   --border: #dee2e6;
   --accent: #6c757d;
   --accent-bg: rgba(108, 117, 125, 0.12);
-  --brand-blue: #1e3a8a;
+  --brand-blue: #6c757d;
   --brand-teal: #0f766e;
   --brand-amber: #d97706;
   --brand-danger: #dc2626;
@@ -179,9 +179,7 @@ code {
 .sidebar-helpdesk {
   width: 240px;
   flex-shrink: 0;          /* Impede a sidebar de "amassar" no desktop */
-  background: #ffffff !important;
-  color: #334155 !important;
-  border-right: 1px solid #dee2e6;
+  background: #1e3a8a !important;
 }
 
 @media (max-width: 991.98px) {

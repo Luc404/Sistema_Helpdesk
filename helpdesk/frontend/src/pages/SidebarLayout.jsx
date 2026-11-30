@@ -97,13 +97,13 @@ export const SidebarLayout = ({ children }) => {
           largura, mostrar/esconder) estão em index.css (.sidebar-helpdesk),
           porque o CSS do Bootstrap sozinho não tem "position-lg-static". */}
       <div
-        className={`sidebar-helpdesk d-flex flex-column bg-white text-dark p-3 ${menuAberto ? 'sidebar-aberta' : 'sidebar-fechada'} d-lg-flex`}
+        className={`sidebar-helpdesk d-flex flex-column bg-secondary text-white p-3 ${menuAberto ? 'sidebar-aberta' : 'sidebar-fechada'} d-lg-flex`}
         onClick={() => setMenuAberto(false)}
       >
         {/* Botão de fechar — só no mobile (d-lg-none) */}
         <button
           type="button"
-          className="btn btn-outline-secondary btn-sm align-self-end d-lg-none mb-2"
+          className="btn btn-outline-light btn-sm align-self-end d-lg-none mb-2"
           onClick={() => setMenuAberto(false)}
           aria-label="Fechar menu"
         >
@@ -114,7 +114,7 @@ export const SidebarLayout = ({ children }) => {
         <div className="text-center mb-4">
           <img src={logoImg} alt="The Robbins Logo" className="img-fluid mb-2" style={{ maxHeight: '50px' }} />
           <h5 className="fw-bold m-0">THE ROBBINS</h5>
-          <small className="text-muted fs-7 d-block">SOFTWARE AS A SERVICE</small>
+          <small className="text-light fs-7 d-block">SOFTWARE AS A SERVICE</small>
         </div>
         
         {/* Navegação principal da sidebar - muda conforme o perfil */}
@@ -122,27 +122,27 @@ export const SidebarLayout = ({ children }) => {
           {usuario.role === 'ADMIN' && (
             <>
               <li className="nav-item mb-2">
-                <Link to="/admin" className={`nav-link ${location.pathname === '/admin' ? 'active bg-secondary text-white' : 'text-dark'}`}>
+                <Link to="/admin" className={`nav-link ${location.pathname === '/admin' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-speedometer2 me-2 fs-5"></i> Painel
                 </Link>
               </li>
               <li className="nav-item mb-2">
-                <Link to="/chamados" className={`nav-link ${location.pathname === '/chamados' ? 'active bg-secondary text-white' : 'text-dark'}`}>
+                <Link to="/chamados" className={`nav-link ${location.pathname === '/chamados' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-kanban me-2 fs-5"></i> Kanban
                 </Link>
               </li>
               <li className="nav-item mb-2">
-                <Link to="/unidades" className={`nav-link ${location.pathname === '/unidades' ? 'active bg-secondary text-white' : 'text-dark'}`}>
+                <Link to="/unidades" className={`nav-link ${location.pathname === '/unidades' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-building me-2 fs-5"></i> Unidades
                 </Link>
               </li>
               <li className="nav-item mb-2">
-                <Link to="/setores" className={`nav-link ${location.pathname === '/setores' ? 'active bg-secondary text-white' : 'text-dark'}`}>
+                <Link to="/setores" className={`nav-link ${location.pathname === '/setores' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-diagram-3 me-2 fs-5"></i> Setores
                 </Link>
               </li>
               <li className="nav-item mb-2">
-                <Link to="/usuarios" className={`nav-link ${location.pathname === '/usuarios' ? 'active bg-secondary text-white' : 'text-dark'}`}>
+                <Link to="/usuarios" className={`nav-link ${location.pathname === '/usuarios' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-people me-2 fs-5"></i> Usuários
                 </Link>
               </li>
@@ -152,12 +152,12 @@ export const SidebarLayout = ({ children }) => {
           {usuario.role === 'TECNICO' && (
             <>
               <li className="nav-item mb-2">
-                <Link to="/home" className={`nav-link ${location.pathname === '/home' ? 'active bg-secondary text-white' : 'text-dark'}`}>
+                <Link to="/home" className={`nav-link ${location.pathname === '/home' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-house-door me-2 fs-5"></i> Home
                 </Link>
               </li>
               <li className="nav-item mb-2">
-                <Link to="/chamados" className={`nav-link ${location.pathname === '/chamados' ? 'active bg-secondary text-white' : 'text-dark'}`}>
+                <Link to="/chamados" className={`nav-link ${location.pathname === '/chamados' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-kanban me-2 fs-5"></i> Kanban
                 </Link>
               </li>
@@ -167,12 +167,12 @@ export const SidebarLayout = ({ children }) => {
           {usuario.eh_gestor && (
             <>
               <li className="nav-item mb-2">
-                <Link to="/gestor" className={`nav-link ${location.pathname === '/gestor' ? 'active bg-secondary text-white' : 'text-dark'}`}>
+                <Link to="/gestor" className={`nav-link ${location.pathname === '/gestor' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-briefcase me-2 fs-5"></i> Painel gestor
                 </Link>
               </li>
               <li className="nav-item mb-2">
-                <Link to="/servicos" className={`nav-link ${location.pathname === '/servicos' ? 'active bg-secondary text-white' : 'text-dark'}`}>
+                <Link to="/servicos" className={`nav-link ${location.pathname === '/servicos' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-tools me-2 fs-5"></i> Serviços
                 </Link>
               </li>
@@ -182,7 +182,7 @@ export const SidebarLayout = ({ children }) => {
           {usuario.role === 'USUARIO' && (
             <>
               <li className="nav-item mb-2">
-                <Link to="/home" className={`nav-link ${location.pathname === '/home' ? 'active bg-secondary text-white' : 'text-dark'}`}>
+                <Link to="/home" className={`nav-link ${location.pathname === '/home' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-house-door me-2 fs-5"></i> Home
                 </Link>
               </li>
@@ -192,7 +192,7 @@ export const SidebarLayout = ({ children }) => {
                 </Link>
               </li>
               <li className="nav-item mb-2">
-                <Link to="/criar-chamado" className={`nav-link ${location.pathname === '/criar-chamado' ? 'active bg-secondary text-white' : 'text-dark'}`}>
+                <Link to="/criar-chamado" className={`nav-link ${location.pathname === '/criar-chamado' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-plus-square me-2 fs-5"></i> Novo chamado
                 </Link>
               </li>
