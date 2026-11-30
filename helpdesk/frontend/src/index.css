@@ -9,13 +9,13 @@
 :root {
   --text: #334155;
   --text-h: #0f172a;
-  --bg: #ffffff;
+  --bg: #f8f9fa;
   --surface: #ffffff;
-  --surface-soft: #eff6ff;
-  --border: #dbe4f0;
-  --accent: #2563eb;
-  --accent-bg: rgba(37, 99, 235, 0.1);
-  --brand-blue: #2563eb;
+  --surface-soft: #f8f9fa;
+  --border: #dee2e6;
+  --accent: #6c757d;
+  --accent-bg: rgba(108, 117, 125, 0.12);
+  --brand-blue: #1e3a8a;
   --brand-teal: #0f766e;
   --brand-amber: #d97706;
   --brand-danger: #dc2626;
@@ -112,7 +112,7 @@ body, .bg-light {
   font-weight: 700;
   font-size: 1.05rem;
   color: #fff;
-  background: var(--brand-blue);
+  background: #6c757d;
   box-shadow: var(--shadow);
 }
 
@@ -179,7 +179,7 @@ code {
 .sidebar-helpdesk {
   width: 240px;
   flex-shrink: 0;          /* Impede a sidebar de "amassar" no desktop */
-  background: var(--brand-blue) !important;
+  background: #1e3a8a !important;
 }
 
 @media (max-width: 991.98px) {
