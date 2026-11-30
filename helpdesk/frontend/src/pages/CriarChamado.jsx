@@ -22,7 +22,6 @@ import { useRequisicao } from '../hooks/useRequisicao';
 import { chamadoService } from '../services/chamadoService';
 import { servicoService } from '../services/servicoService';
 import { unidadeService } from '../services/unidadeService';
-import { usuarioService } from '../services/usuarioService';
 import { TIPOS_PROBLEMA } from '../constants/labels';
 
 // Página de criação de novo chamado
@@ -43,7 +42,6 @@ export const CriarChamado = () => {
     servico: '',       // vira servico_id
     unidade: usuario?.unidade_id ? String(usuario.unidade_id) : '',  // vira unidade_id
     duvida: '',        // vira tipo_problema ("duvida" | "defeito")
-    copias: [],        // vira copia_user_ids (array de ids)
     descricao: '',     // obrigatória pela API
     requer_aprovacao_hardware: false,
   }));
@@ -60,9 +58,6 @@ export const CriarChamado = () => {
   const carregarUnidades = useCallback(() => unidadeService.listar(), []);
   const { dados: unidades, carregando: carregandoUnidades } = useRequisicao(carregarUnidades);
 
-  const carregarUsuarios = useCallback(() => usuarioService.listar(), []);
-  const { dados: usuarios, carregando: carregandoUsuarios } = useRequisicao(carregarUsuarios);
-
   // Atualiza um campo do formulário a partir do "name" do input.
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -73,16 +68,6 @@ export const CriarChamado = () => {
   const handleCheckboxChange = (e) => {
     const { name, checked } = e.target;
     setFormData((anterior) => ({ ...anterior, [name]: checked }));
-  };
-
-  // Adiciona ou remove um id da lista de usuários em cópia.
-  const alternarCopia = (userId) => {
-    setFormData((anterior) => ({
-      ...anterior,
-      copias: anterior.copias.includes(userId)
-        ? anterior.copias.filter((id) => id !== userId)
-        : [...anterior.copias, userId],
-    }));
   };
 
   // Valida e envia o formulário de chamado.
@@ -128,7 +113,6 @@ export const CriarChamado = () => {
         servico_id: Number(formData.servico),
         unidade_id: Number(formData.unidade),
         tipo_problema: formData.duvida,
-        copia_user_ids: formData.copias,
         requer_aprovacao_hardware: formData.requer_aprovacao_hardware,
       });
 
@@ -141,10 +125,8 @@ export const CriarChamado = () => {
     }
   };
 
-  // true enquanto qualquer uma das três listas acima (serviços, unidades,
-  // usuários) ainda está sendo buscada. O botão de envio fica desabilitado
-  // nesse período para o usuário não enviar um chamado com <select> vazio.
-  const carregandoListas = carregandoServicos || carregandoUnidades || carregandoUsuarios;
+  // true enquanto as listas necessárias ainda estão sendo buscadas.
+  const carregandoListas = carregandoServicos || carregandoUnidades;
 
   return (
     <SidebarLayout>
@@ -266,48 +248,6 @@ export const CriarChamado = () => {
                   A prioridade será definida automaticamente pela IA com base
                   no título, na descrição, no tipo de problema e no serviço.
                 </div>
-              </div>
-
-              {/* Campo: Usuários em cópia.
-                  O formulário antigo usava um <input type="text"> com nomes
-                  soltos, mas a API exige copia_user_ids (array de ids).
-                  Por isso virou uma lista de checkboxes: cada clique
-                  adiciona ou remove o id do array enviado. */}
-              <div className="bg-white p-3 rounded mb-3 shadow-sm">
-                <label className="form-label fw-bold">Usuários em cópia</label>
-                <small className="text-muted d-block mb-2">
-                  Marque quem deve acompanhar este chamado.
-                </small>
-
-                {carregandoUsuarios && (
-                  <p className="text-muted small mb-0">Carregando usuários...</p>
-                )}
-
-                {!carregandoUsuarios && (
-                  <div
-                    className="border rounded p-2"
-                    style={{ maxHeight: '160px', overflowY: 'auto' }}
-                  >
-                    {usuarios
-                      // O próprio usuário não entra na lista de cópias.
-                      ?.filter((u) => u.id !== usuario?.id)
-                      .map((u) => (
-                        <div className="form-check" key={u.id}>
-                          <input
-                            className="form-check-input"
-                            type="checkbox"
-                            id={`copia-${u.id}`}
-                            checked={formData.copias.includes(u.id)}
-                            onChange={() => alternarCopia(u.id)}
-                          />
-                          <label className="form-check-label" htmlFor={`copia-${u.id}`}>
-                            {u.nome}{' '}
-                            <span className="text-muted small">({u.email})</span>
-                          </label>
-                        </div>
-                      ))}
-                  </div>
-                )}
               </div>
 
               {/* Seção de descrição do chamado */}

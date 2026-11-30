@@ -15,7 +15,6 @@ from app.models.setor import Setor
 from app.models.ticket import Ticket, StatusEnum
 from app.models.unidade import Unidade
 from app.models.user import User, RoleEnum, StatusEnum as UserStatusEnum
-from app.models.ticket_copia import TicketCopia
 from app.models.tecnico_servico import TecnicoServico
 from app.schemas.ticket_schema import TicketCreate, TicketUpdate
 from app.services.ai_service import ResultadoPrioridade
@@ -39,23 +38,13 @@ def query_visiveis(db: Session, current_user: User, status=None):
     Regras:
       - TÉCNICO e ADMIN: enxergam todos os chamados.
       - GESTOR: os chamados dos clientes dos setores que ele gerencia,
-        além dos próprios e dos que está em cópia.
-      - USUÁRIO: os que ele abriu + os que está em cópia.
+        além dos próprios.
+      - USUÁRIO: os que ele abriu.
     """
     query = db.query(Ticket)
 
     if current_user.role not in (RoleEnum.TECNICO, RoleEnum.ADMIN):
-        ticket_ids_em_copia = [
-            c.ticket_id
-            for c in db.query(TicketCopia.ticket_id).filter(
-                TicketCopia.user_id == current_user.id
-            )
-        ]
-
-        filtros = [
-            Ticket.cliente_id == current_user.id,
-            Ticket.id.in_(ticket_ids_em_copia),
-        ]
+        filtros = [Ticket.cliente_id == current_user.id]
 
         setores_ids = setores_gerenciados_ids(db, current_user)
         if setores_ids:
@@ -238,16 +227,6 @@ def create_ticket(
     - A prioridade vem da classificação automática (IA ou fallback).
     - Cria também os registros de cópia caso `copia_user_ids` seja enviado.
     """
-    copia_ids = data.copia_user_ids or []
-
-    if copia_ids:
-        if len(set(copia_ids)) != len(copia_ids):
-            raise HTTPException(status_code=409, detail="Usuário já está em cópia neste ticket")
-
-        encontrados = db.query(User.id).filter(User.id.in_(copia_ids)).all()
-        if len(encontrados) != len(set(copia_ids)):
-            raise HTTPException(status_code=404, detail="Usuário não encontrado")
-
     tecnico_id = _selecionar_tecnico_automatico(db, data.servico_id)
 
     ticket = Ticket(
@@ -267,15 +246,6 @@ def create_ticket(
         requer_aprovacao_hardware=data.requer_aprovacao_hardware,
     )
     db.add(ticket)
-    # flush() grava o INSERT sem fechar a transação: é o que faz o ticket.id
-    # existir já neste ponto, permitindo que as cópias abaixo sejam criadas com ele.
-    db.flush()
-
-    # Um registro de cópia por id enviado. O acesso ao ticket já foi
-    # garantido pelo router antes de chegar aqui.
-    for user_id in copia_ids:
-        db.add(TicketCopia(ticket_id=ticket.id, user_id=user_id))
-
     db.commit()
     db.refresh(ticket)
     return ticket
@@ -307,11 +277,7 @@ def update_ticket(db: Session, ticket_id: int, data: TicketUpdate) -> Ticket:
 
 
 def delete_ticket(db: Session, ticket_id: int) -> None:
-    """Remove um ticket (as cópias são removidas em cascata).
-
-    A cascata vem do relationship "copias" com cascade="all, delete-orphan"
-    definido em app/models/ticket.py — não é preciso apagar as cópias aqui.
-    """
+    """Remove um ticket."""
     ticket = get_ticket(db, ticket_id)
     db.delete(ticket)
     db.commit()
@@ -334,13 +300,7 @@ def can_access(db: Session, ticket_id: int, user: User) -> Ticket:
     if eh_gestor_do_cliente(db, user, cliente):
         return ticket
 
-    # Para o usuário comum, basta estar na lista de cópias do ticket.
-    is_copia = db.query(TicketCopia).filter(
-        TicketCopia.ticket_id == ticket_id, TicketCopia.user_id == user.id
-    ).first()
-
-    # Não é dono e não está em cópia -> recusa o acesso.
-    if ticket.cliente_id != user.id and not is_copia:
+    if ticket.cliente_id != user.id:
         raise HTTPException(status_code=403, detail="Você não tem acesso a este ticket")
 
     return ticket

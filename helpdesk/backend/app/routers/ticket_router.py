@@ -49,21 +49,19 @@ async def create_ticket(data: TicketCreate, db: Session = Depends(get_db),
           "servico_id": 1,                    // obrigatório
           "unidade_id": 1,                    // obrigatório
           "tipo_problema": "duvida",          // "duvida" ou "defeito"
-          "tecnico_id": 1,                    // opcional
-          "copia_user_ids": [2, 3]            // opcional: usuários em cópia
+          "requer_aprovacao_hardware": false
         }
 
     IMPORTANTE: o campo cliente_id NÃO é enviado — o service usa o usuário
-    autenticado (current_user) como cliente do chamado. A prioridade também
-    NÃO é enviada: ela é definida automaticamente pela IA (ou pelo fallback
-    de regras, se a IA estiver indisponível).
+    autenticado (current_user) como cliente do chamado. A prioridade e o
+    técnico responsável são definidos automaticamente pelo sistema.
 
     O que acontece por dentro:
       1. Confere se o serviço e a unidade existem.
       2. ai_service.classificar_prioridade define prioridade, confiança e
          justificativa a partir do conteúdo do chamado.
-      3. ticket_service.create_ticket monta o Ticket com essa classificação.
-      4. Se copia_user_ids vier preenchido, cria os registros de cópia.
+      3. ticket_service.create_ticket monta o Ticket e seleciona o técnico
+         mais apto com base nos serviços atribuídos pelo gestor.
 
     Respostas:
       201 → ticket criado.
@@ -115,8 +113,9 @@ async def list_tickets(response: Response, db: Session = Depends(get_db),
     FUNCIONALIDADE: Lista os chamados conforme o perfil do usuário logado.
 
     Regras de visibilidade (aplicadas em ticket_service.get_tickets):
-      - TÉCNICO: recebe TODOS os chamados (mais recentes primeiro).
-      - USUÁRIO: recebe apenas os que abriu + os que está em cópia.
+      - TÉCNICO/ADMIN: recebe TODOS os chamados.
+      - GESTOR: recebe chamados do(s) seu(s) setor(es) e os próprios.
+      - USUÁRIO: recebe apenas os que abriu.
 
     Paginação: "pagina" (a partir de 1) e "por_pagina" (1 a 100).
     O filtro opcional "status" limita os resultados por etapa.
