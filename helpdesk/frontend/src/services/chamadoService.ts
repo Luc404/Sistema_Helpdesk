@@ -53,6 +53,7 @@ export interface Chamado {
 // É esta versão que as tabelas do frontend devem consumir.
 export interface ChamadoDetalhe extends Chamado {
     cliente_nome: string;
+    cliente_setor_id?: number | null;
     cliente_setor: string | null;
     cliente_setor_gerente_id?: number | null;
     tecnico_nome: string | null;

@@ -104,6 +104,7 @@ class TicketDetalheResponse(BaseModel):
 
     # Nomes resolvidos pelo backend (evitam N requisições no frontend)
     cliente_nome: str                   # Nome de quem abriu
+    cliente_setor_id: Optional[int] = None
     cliente_setor: Optional[str] = None # Setor/departamento de quem abriu (nulo se não tiver)
     cliente_setor_gerente_id: Optional[int] = None
     tecnico_nome: Optional[str] = None  # Nome do técnico (nulo se não atribuído)

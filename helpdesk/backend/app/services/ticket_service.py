@@ -175,6 +175,7 @@ def get_tickets_detalhe(
                 "unidade_id": t.unidade_id,
                 # Nomes resolvidos pelo JOIN
                 "cliente_nome": cli.nome,
+                "cliente_setor_id": cli.setor_id,
                 # outerjoin: cliente sem setor devolve None, não erro.
                 "cliente_setor": setor_cli.nome if setor_cli else None,
                 "cliente_setor_gerente_id": setor_cli.gerente_id if setor_cli else None,
@@ -192,7 +193,8 @@ def _selecionar_tecnico_automatico(db: Session, servico_id: int) -> int | None:
     """Seleciona o técnico mais apto para o serviço.
 
     Critério: técnico ATIVO habilitado no serviço, menor carga de chamados
-    ABERTO/EM_ANDAMENTO; desempate por menor id.
+    ABERTO/EM_ANDAMENTO; desempate por menor id. Se nenhum técnico estiver
+    habilitado para o serviço, usa qualquer técnico ATIVO com menor carga.
     """
     carga = (
         db.query(Ticket.tecnico_id.label("tecnico_id"), func.count(Ticket.id).label("qtd"))
@@ -212,7 +214,18 @@ def _selecionar_tecnico_automatico(db: Session, servico_id: int) -> int | None:
         .order_by(func.coalesce(carga.c.qtd, 0).asc(), User.id.asc())
         .first()
     )
-    return candidato[0] if candidato else None
+    if candidato:
+        return candidato[0]
+
+    fallback = (
+        db.query(User.id)
+        .outerjoin(carga, carga.c.tecnico_id == User.id)
+        .filter(User.role == RoleEnum.TECNICO)
+        .filter(User.status == UserStatusEnum.ATIVO)
+        .order_by(func.coalesce(carga.c.qtd, 0).asc(), User.id.asc())
+        .first()
+    )
+    return fallback[0] if fallback else None
 
 
 def create_ticket(
