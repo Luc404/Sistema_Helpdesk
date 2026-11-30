@@ -12,6 +12,7 @@ export interface Servico {
     nome: string;
     descricao: string;
     icone: string | null;
+    setor_id?: number | null;
 }
 
 // Dados para criar um serviço (ServicoCreate)
@@ -19,14 +20,14 @@ export interface ServicoCreate {
     nome: string;
     descricao: string;
     icone?: string | null;
+    setor_id?: number | null;
 }
 
-// Dados para editar um serviço (ServicoUpdate — update parcial:
-// envie apenas os campos que mudarem)
 export interface ServicoUpdate {
     nome?: string;
     descricao?: string;
     icone?: string | null;
+    setor_id?: number | null;
 }
 
 // Ponte entre a tela de serviços e a API.

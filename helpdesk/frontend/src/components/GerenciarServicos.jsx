@@ -20,9 +20,11 @@
 // servidor é a fonte da verdade e recarregar custa um GET em uma lista
 // pequena. Assim a tela nunca mostra um estado que o banco não tem.
 
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useAuth } from '../context/auth-context';
 import { useRequisicao } from '../hooks/useRequisicao';
 import { servicoService } from '../services/servicoService';
+import { setorService } from '../services/setorService';
 import { traduzirErroApi } from '../services/erroApi';
 import { ICONES_SERVICO } from '../constants/labels';
 
@@ -34,21 +36,18 @@ const FORMULARIO_VAZIO = {
   icone: '',
 };
 
-// Componente de cadastro e edição dos serviços de suporte.
 export const GerenciarServicos = () => {
-  // ----- LISTA DE SERVIÇOS -----
+  const { usuario } = useAuth();
+  const isAdmin = usuario?.role === 'ADMIN';
+  const setoresGerenciados = useMemo(
+    () => usuario?.setores_gerenciados || [],
+    [usuario],
+  );
 
-  // GET /servicos/ é público, mas quem mantém a lista é o técnico.
-  // "recarregar" é chamada depois de criar/editar/remover para refletir
-  // no banco a mudança recém-feita.
-  //
-  // O erro da LISTA é renomeado para "erroLista" de propósito: existe
-  // outro "erro" abaixo, local do formulário. Deixar os dois com o mesmo
-  // nome misturaria "não consegui carregar a lista" com "não consegui
-  // salvar este serviço", que são problemas bem diferentes.
   const carregarServicos = useCallback(() => servicoService.listar(), []);
   const { dados: servicos, carregando, erro: erroLista, recarregar } =
     useRequisicao(carregarServicos);
+  const { dados: setores } = useRequisicao(useCallback(() => setorService.listar(), []));
 
   // ----- ESTADO DO FORMULÁRIO -----
 
@@ -59,6 +58,7 @@ export const GerenciarServicos = () => {
 
   // Campos do formulário.
   const [formData, setFormData] = useState(FORMULARIO_VAZIO);
+  const [setorId, setSetorId] = useState('');
 
   // Erro e sucesso das AÇÕES do formulário (criar/editar/remover).
   const [erro, setErro] = useState('');
@@ -101,23 +101,18 @@ export const GerenciarServicos = () => {
     setEnviando(true);
 
     try {
-      if (editandoId) {
-        // Update parcial: o corpo leva os campos que o técnico mudou.
-        await servicoService.atualizar(editandoId, {
-          nome: formData.nome.trim(),
-          descricao: formData.descricao.trim(),
-          // Ícone vazio vira null no banco (o model aceita nulo).
-          icone: formData.icone.trim() || null,
-        });
+      const payload = {
+        nome: formData.nome.trim(),
+        descricao: formData.descricao.trim(),
+        icone: formData.icone.trim() || null,
+        setor_id: setorId ? Number(setorId) : null,
+      };
 
+      if (editandoId) {
+        await servicoService.atualizar(editandoId, payload);
         setSucesso('Serviço atualizado com sucesso.');
       } else {
-        await servicoService.criar({
-          nome: formData.nome.trim(),
-          descricao: formData.descricao.trim(),
-          icone: formData.icone.trim() || null,
-        });
-
+        await servicoService.criar(payload);
         setSucesso('Serviço criado com sucesso.');
       }
 
@@ -125,8 +120,7 @@ export const GerenciarServicos = () => {
       // seguida, sem precisar clicar em "Novo serviço".
       setEditandoId(null);
       setFormData(FORMULARIO_VAZIO);
-
-      // Busca a lista de novo para o serviço novo/alterado aparecer.
+      setSetorId(setoresGerenciados[0]?.id ? String(setoresGerenciados[0].id) : '');
       await recarregar();
     } catch (falha) {
       // 403 = sem permissão (perfil não é TÉCNICO);
@@ -143,20 +137,20 @@ export const GerenciarServicos = () => {
   const iniciarEdicao = (servico) => {
     setErro('');
     setSucesso('');
-
     setEditandoId(servico.id);
     setFormData({
       nome: servico.nome,
       descricao: servico.descricao,
-      // O banco guarda null quando não há ícone: o campo espera string.
       icone: servico.icone || '',
     });
+    setSetorId(servico.setor_id ? String(servico.setor_id) : '');
   };
 
   // Sai do modo de edição e limpa o formulário.
   const cancelarEdicao = () => {
     setEditandoId(null);
     setFormData(FORMULARIO_VAZIO);
+    setSetorId(setoresGerenciados[0]?.id ? String(setoresGerenciados[0].id) : '');
     setErro('');
     setSucesso('');
   };
@@ -200,32 +194,24 @@ export const GerenciarServicos = () => {
     }
   };
 
-  return (
-    <div className="card p-3 border-secondary shadow-sm mb-4">
-      {/* Cabeçalho do bloco, com o botão de novo serviço */}
-      <div className="d-flex justify-content-center align-items-center text-center position-relative mb-3">
-        <div>
-          <h5 className="fw-bold mb-0">
-            <i className="bi bi-tools me-2"></i>
-            Serviços
-          </h5>
-          <small className="text-muted">
-            Serviços disponíveis para os usuários abrirem chamados.
-          </small>
-        </div>
+  const servicosVisiveis = useMemo(() => {
+    if (isAdmin) return servicos || [];
+    const ids = new Set(setoresGerenciados.map((s) => s.id));
+    return (servicos || []).filter((servico) => !servico.setor_id || ids.has(servico.setor_id));
+  }, [isAdmin, servicos, setoresGerenciados]);
 
-        {/* Botão de reiniciar o formulário.
-            Escondido durante a edição, porque lá o botão principal
-            do formulário já é "Cancelar edição". */}
+  return (
+    <div className="card p-3 border-0 shadow-sm mb-4">
+      <div className="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h5 className="fw-bold mb-0"><i className="bi bi-tools me-2"></i>Serviços</h5>
+          <small className="text-muted">Serviços disponíveis para abertura e gestão de chamados.</small>
+        </div>
         {!editandoId && servicos?.length > 0 && (
           <button
             type="button"
-            className="btn btn-outline-secondary btn-sm rounded-pill position-absolute end-0"
-            onClick={() => {
-              setFormData(FORMULARIO_VAZIO);
-              setErro('');
-              setSucesso('');
-            }}
+            className="btn btn-outline-secondary btn-sm rounded-pill"
+            onClick={() => { setFormData(FORMULARIO_VAZIO); setSetorId(''); setErro(''); setSucesso(''); }}
           >
             Limpar
           </button>
@@ -288,10 +274,6 @@ export const GerenciarServicos = () => {
             />
           </div>
 
-          {/* Campo: Ícone.
-              O <select> traz as opções de ICONES_SERVICO; o valor é a
-              classe do Bootstrap Icons que vai para o banco e é usada
-              no card da Home. */}
           <div className="col-md-3">
             <label className="form-label small fw-bold" htmlFor="servicoIcone">
               Ícone
@@ -303,19 +285,35 @@ export const GerenciarServicos = () => {
               value={formData.icone}
               onChange={handleChange}
             >
-              {/* Primeira opção: sem ícone definido. Na Home, o card cai
-                  no ícone padrão "bi-tools" quando o campo vem vazio. */}
-              <option value="">Padrão</option>
-              {ICONES_SERVICO.map((item) => (
-                <option key={item.valor} value={item.valor}>
-                  {item.rotulo}
+              {ICONES_SERVICO.map((opcao) => (
+                <option key={opcao.valor} value={opcao.valor}>
+                  {opcao.rotulo}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="col-md-4">
+            <label className="form-label small fw-bold" htmlFor="servicoSetor">
+              Setor responsável
+            </label>
+            <select
+              id="servicoSetor"
+              className="form-select form-select-sm"
+              value={setorId}
+              onChange={(e) => setSetorId(e.target.value)}
+              disabled={!isAdmin && setoresGerenciados.length <= 1}
+            >
+              <option value="">Geral / definir automaticamente</option>
+              {(isAdmin ? setores : setoresGerenciados)?.map((setor) => (
+                <option key={setor.id} value={setor.id}>
+                  {setor.nome}
                 </option>
               ))}
             </select>
           </div>
         </div>
 
-        {/* Botões de ação do formulário */}
         <div className="d-flex gap-2 mt-3">
           <button
             type="submit"
@@ -331,7 +329,6 @@ export const GerenciarServicos = () => {
                 : 'Cadastrar serviço'}
           </button>
 
-          {/* Cancelar aparece só na edição, para desfazer sem recarregar. */}
           {editandoId && (
             <button
               type="button"
@@ -358,13 +355,11 @@ export const GerenciarServicos = () => {
         </div>
       )}
 
-      {!carregando && servicos?.length === 0 && (
-        <p className="text-muted small mb-0">
-          Nenhum serviço cadastrado ainda. Use o formulário acima para criar o primeiro.
-        </p>
+      {!carregando && servicosVisiveis.length === 0 && (
+        <p className="text-muted small mb-0">Nenhum serviço cadastrado ainda.</p>
       )}
 
-      {!carregando && servicos?.length > 0 && (
+      {!carregando && servicosVisiveis.length > 0 && (
         <div className="table-responsive">
           <table className="table table-sm table-bordered align-middle mb-0">
             <thead className="table-light">
@@ -372,11 +367,12 @@ export const GerenciarServicos = () => {
                 <th style={{ width: '60px' }}>Ícone</th>
                 <th>Nome</th>
                 <th>Descrição</th>
+                <th>Setor</th>
                 <th style={{ width: '150px' }}>Ações</th>
               </tr>
             </thead>
             <tbody>
-              {servicos.map((servico) => (
+              {servicosVisiveis.map((servico) => (
                 <tr key={servico.id} className={editandoId === servico.id ? 'table-warning' : ''}>
                   {/* Prévia do ícone. "bi-tools" é o mesmo padrão usado
                       na Home quando o serviço não tem ícone definido. */}
@@ -385,6 +381,7 @@ export const GerenciarServicos = () => {
                   </td>
                   <td className="fw-bold">{servico.nome}</td>
                   <td className="small">{servico.descricao}</td>
+                  <td className="small">{setores?.find((setor) => setor.id === servico.setor_id)?.nome || 'Geral'}</td>
                   <td className="text-center">
                     <div className="d-flex justify-content-center gap-1">
                       {/* Botão editar: carrega os dados no formulário */}

@@ -10,6 +10,8 @@ from fastapi import HTTPException, status
 from app.models.user import User, StatusEnum, RoleEnum
 from app.models.unidade import Unidade
 from app.models.setor import Setor
+from app.models.servico import Servico
+from app.models.tecnico_servico import TecnicoServico
 from app.schemas.user_schema import UserCreate, UserUpdate
 from app.security import hash_password, verify_password
 
@@ -123,6 +125,25 @@ def get_user(db: Session, user_id: int) -> User:
     return user
 
 
+def get_servicos_ids(db: Session, user_id: int) -> list[int]:
+    rows = db.query(TecnicoServico.servico_id).filter(TecnicoServico.user_id == user_id).all()
+    return [row[0] for row in rows]
+
+
+def definir_servicos_tecnico(db: Session, user: User, servicos_ids: list[int] | None) -> None:
+    ids = sorted(set(servicos_ids or []))
+    if ids:
+        encontrados = db.query(Servico.id).filter(Servico.id.in_(ids)).all()
+        encontrados_ids = {row[0] for row in encontrados}
+        faltando = [i for i in ids if i not in encontrados_ids]
+        if faltando:
+            raise HTTPException(status_code=404, detail="Serviço não encontrado")
+    db.query(TecnicoServico).filter(TecnicoServico.user_id == user.id).delete()
+    for servico_id in ids:
+        db.add(TecnicoServico(user_id=user.id, servico_id=servico_id))
+    db.flush()
+
+
 def get_user_by_email(db: Session, email: str) -> User | None:
     """Busca um usuário pelo e-mail (pode retornar None).
 
@@ -153,6 +174,7 @@ def update_user(db: Session, user_id: int, user_data: UserUpdate) -> User:
 
     # Só os campos realmente enviados entram na troca (update parcial).
     updates = {k: v for k, v in user_data.model_dump(exclude_unset=True).items() if v is not None}
+    servicos_ids = updates.pop("servicos_ids", None)
 
     # Promoção a TÉCNICO: lota no "Suporte de TI" quando o chamador não
     # indicou outro setor junto — assim todo técnico atende TI.
@@ -169,6 +191,11 @@ def update_user(db: Session, user_id: int, user_data: UserUpdate) -> User:
     for key, value in updates.items():
         setattr(user, key, value)
 
+    if servicos_ids is not None:
+        if user.role != RoleEnum.TECNICO:
+            raise HTTPException(status_code=400, detail="Apenas técnicos podem ter serviços atribuídos")
+        definir_servicos_tecnico(db, user, servicos_ids)
+
     db.commit()
     db.refresh(user)
     return user
@@ -182,6 +209,11 @@ def delete_user(db: Session, user_id: int) -> None:
     """
     # 404 sai daqui se o usuário não existir.
     user = get_user(db, user_id)
+
+    db.query(Setor).filter(Setor.gerente_id == user.id).update(
+        {Setor.gerente_id: None}, synchronize_session=False
+    )
+    db.query(TecnicoServico).filter(TecnicoServico.user_id == user.id).delete(synchronize_session=False)
 
     db.delete(user)
     db.commit()

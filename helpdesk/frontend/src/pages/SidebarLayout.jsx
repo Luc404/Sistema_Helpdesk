@@ -14,7 +14,7 @@
 
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
-import { useAuth, ROLE_LABEL } from '../context/auth-context';
+import { rotuloPerfil, useAuth } from '../context/auth-context';
 import logoImg from '../assets/logo.png';
 import helpdeskImg from '../assets/helpdesk.png';
 import { ChatIA } from '../components/ChatIA';
@@ -66,8 +66,7 @@ export const SidebarLayout = ({ children }) => {
     return null;
   }
 
-  // Obtém o tipo de usuário do contexto de autenticação
-  const userType = ROLE_LABEL[usuario.role] || usuario.role;
+  const userType = rotuloPerfil(usuario);
 
   // Realiza o logout e redireciona para o login
   const handleLogout = async () => {
@@ -120,85 +119,81 @@ export const SidebarLayout = ({ children }) => {
         
         {/* Navegação principal da sidebar - muda conforme o perfil */}
         <ul className="nav nav-pills flex-column mb-auto">
-          {/* Perfil USUARIO: área dele */}
-          {usuario.role === 'USUARIO' && (
+          {usuario.role === 'ADMIN' && (
             <>
-              {/* Link: Home - página inicial do usuário comum */}
               <li className="nav-item mb-2">
-                <Link to="/home" className={`nav-link text-white ${location.pathname === '/home' ? 'active bg-dark' : ''}`}>
-                  <i className="bi bi-house-door me-2 fs-5"></i> Home
+                <Link to="/admin" className={`nav-link ${location.pathname === '/admin' ? 'active bg-dark' : 'text-white'}`}>
+                  <i className="bi bi-speedometer2 me-2 fs-5"></i> Painel
                 </Link>
               </li>
-
-              {/* Link: Meus chamados */}
               <li className="nav-item mb-2">
-                <Link to="/meus-chamados" className={`nav-link text-white ${location.pathname.includes('meus-chamados') ? 'active bg-dark' : ''}`}>
-                  <i className="bi bi-headset me-2 fs-5"></i> Meus chamados
+                <Link to="/chamados" className={`nav-link ${location.pathname === '/chamados' ? 'active bg-dark' : 'text-white'}`}>
+                  <i className="bi bi-kanban me-2 fs-5"></i> Kanban
                 </Link>
               </li>
-
-              {/* Link: Novo chamado */}
               <li className="nav-item mb-2">
-                <Link to="/criar-chamado" className={`nav-link text-white ${location.pathname === '/criar-chamado' ? 'active bg-dark' : ''}`}>
-                  <i className="bi bi-plus-square me-2 fs-5"></i> Novo chamado
+                <Link to="/unidades" className={`nav-link ${location.pathname === '/unidades' ? 'active bg-dark' : 'text-white'}`}>
+                  <i className="bi bi-building me-2 fs-5"></i> Unidades
+                </Link>
+              </li>
+              <li className="nav-item mb-2">
+                <Link to="/setores" className={`nav-link ${location.pathname === '/setores' ? 'active bg-dark' : 'text-white'}`}>
+                  <i className="bi bi-diagram-3 me-2 fs-5"></i> Setores
+                </Link>
+              </li>
+              <li className="nav-item mb-2">
+                <Link to="/usuarios" className={`nav-link ${location.pathname === '/usuarios' ? 'active bg-dark' : 'text-white'}`}>
+                  <i className="bi bi-people me-2 fs-5"></i> Usuários
                 </Link>
               </li>
             </>
           )}
 
-          {/* Perfil TECNICO: Home (mesmas funções do usuário) + fila e serviços */}
           {usuario.role === 'TECNICO' && (
             <>
-              {/* Link: Home - dashboard de serviços e contadores de chamados */}
               <li className="nav-item mb-2">
-                <Link to="/home" className={`nav-link text-white ${location.pathname === '/home' ? 'active bg-dark' : ''}`}>
+                <Link to="/home" className={`nav-link ${location.pathname === '/home' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-house-door me-2 fs-5"></i> Home
                 </Link>
               </li>
-
-              {/* Link: Chamados Técnico (fila de atendimento) */}
               <li className="nav-item mb-2">
-                <Link to="/chamados" className={`nav-link text-white ${location.pathname === '/chamados' ? 'active bg-dark' : ''}`}>
-                  <i className="bi bi-clipboard me-2 fs-5"></i> Chamados Técnico
+                <Link to="/chamados" className={`nav-link ${location.pathname === '/chamados' ? 'active bg-dark' : 'text-white'}`}>
+                  <i className="bi bi-kanban me-2 fs-5"></i> Kanban
                 </Link>
               </li>
+            </>
+          )}
 
-              {/* Link: Serviços.
-                  Leva para a rota própria "/servicos", onde ficam o
-                  cadastro, a edição, a remoção e a listagem dos serviços. */}
+          {usuario.eh_gestor && (
+            <>
               <li className="nav-item mb-2">
-                <Link to="/servicos" className={`nav-link text-white ${location.pathname === '/servicos' ? 'active bg-dark' : ''}`}>
+                <Link to="/gestor" className={`nav-link ${location.pathname === '/gestor' ? 'active bg-dark' : 'text-white'}`}>
+                  <i className="bi bi-briefcase me-2 fs-5"></i> Painel gestor
+                </Link>
+              </li>
+              <li className="nav-item mb-2">
+                <Link to="/servicos" className={`nav-link ${location.pathname === '/servicos' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-tools me-2 fs-5"></i> Serviços
                 </Link>
               </li>
             </>
           )}
 
-          {/* Perfil ADMIN: painel em tempo real + configurações da empresa */}
-          {usuario.role === 'ADMIN' && (
+          {usuario.role === 'USUARIO' && (
             <>
-              {/* Link: Painel — chamados em tempo real (webSocket) */}
               <li className="nav-item mb-2">
-                <Link to="/admin" className={`nav-link text-white ${location.pathname === '/admin' ? 'active bg-dark' : ''}`}>
-                  <i className="bi bi-speedometer2 me-2 fs-5"></i> Painel
+                <Link to="/home" className={`nav-link ${location.pathname === '/home' ? 'active bg-dark' : 'text-white'}`}>
+                  <i className="bi bi-house-door me-2 fs-5"></i> Home
                 </Link>
               </li>
-
-              {/* Link: Unidades.
-                  Leva para a rota própria "/unidades", onde o admin cria,
-                  edita e remove as unidades (Matriz, filiais). */}
               <li className="nav-item mb-2">
-                <Link to="/unidades" className={`nav-link text-white ${location.pathname === '/unidades' ? 'active bg-dark' : ''}`}>
-                  <i className="bi bi-building me-2 fs-5"></i> Unidades
+                <Link to="/meus-chamados" className={`nav-link text-white ${location.pathname.includes('meus-chamados') ? 'active bg-dark' : ''}`}>
+                  <i className="bi bi-headset me-2 fs-5"></i> Meus chamados
                 </Link>
               </li>
-
-              {/* Link: Setores.
-                  Leva para a rota própria "/setores", onde o admin cria,
-                  edita e remove os setores usados nos convites. */}
               <li className="nav-item mb-2">
-                <Link to="/setores" className={`nav-link text-white ${location.pathname === '/setores' ? 'active bg-dark' : ''}`}>
-                  <i className="bi bi-diagram-3 me-2 fs-5"></i> Setores
+                <Link to="/criar-chamado" className={`nav-link ${location.pathname === '/criar-chamado' ? 'active bg-dark' : 'text-white'}`}>
+                  <i className="bi bi-plus-square me-2 fs-5"></i> Novo chamado
                 </Link>
               </li>
             </>

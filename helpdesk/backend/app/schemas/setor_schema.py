@@ -13,12 +13,15 @@ from app.schemas.partial import PartialUpdate
 class SetorCreate(BaseModel):
     """Dados para criar um novo setor."""
     nome: str  # Nome do setor (o model define unique=True, logo não pode repetir)
+    gerente_id: Optional[int] = None
 
 
 class SetorResponse(BaseModel):
     """Formato retornado pela API para setores."""
     id: int    # Identificador do setor
     nome: str  # Nome do setor
+    gerente_id: Optional[int] = None
+    gerente_nome: Optional[str] = None
 
     class Config:
         # Permite montar o schema a partir de um objeto do SQLAlchemy
@@ -29,3 +32,4 @@ class SetorResponse(BaseModel):
 class SetorUpdate(PartialUpdate):
     """Dados permitidos ao editar um setor (update parcial seguro)."""
     nome: Optional[str] = None  # Novo nome (opcional)
+    gerente_id: Optional[int] = None

@@ -15,6 +15,7 @@ class ServicoCreate(BaseModel):
     nome: str      # Nome do serviço (obrigatório)
     descricao: str # O que o serviço cobre (obrigatório)
     icone: Optional[str] = None  # Ícone opcional usado no frontend
+    setor_id: Optional[int] = None  # Setor responsável (admin define; gestor usa o seu)
 
 
 class ServicoResponse(BaseModel):
@@ -23,6 +24,7 @@ class ServicoResponse(BaseModel):
     nome: str       # Nome do serviço
     descricao: str  # Descrição do serviço
     icone: Optional[str] = None  # Classe do Bootstrap Icons (ex.: "bi-easel")
+    setor_id: Optional[int] = None
 
     class Config:
         # Permite montar o schema a partir de um objeto do SQLAlchemy
@@ -39,11 +41,8 @@ class ServicoUpdate(PartialUpdate):
     nome: Optional[str] = None       # Novo nome (opcional)
     descricao: Optional[str] = None  # Nova descrição (opcional)
     icone: Optional[str] = None      # Novo ícone (opcional)
+    setor_id: Optional[int] = None   # Novo setor responsável (opcional)
 
-    # "icone" é a única coisa que faz sentido APAGAR: o técnico pode
-    # querer voltar o serviço ao ícone padrão depois de ter escolhido
-    # outro. Sem esta lista, {"icone": null} seria barrado pelo
-    # "ao_menos_um_campo" do PartialUpdate, porque null significa
-    # "não informado" para os demais campos. Aqui o null é intencional
-    # e vale como alteração.
-    campos_limpaveis = frozenset({"icone"})
+    # "icone" e "setor_id" podem ser APAGADOS: null aqui significa
+    # "remover o valor atual" e não "não informado".
+    campos_limpaveis = frozenset({"icone", "setor_id"})

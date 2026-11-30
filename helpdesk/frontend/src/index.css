@@ -1,19 +1,4 @@
-/* ============================================
-   ESTILOS GLOBAIS E VARIÁVEIS DE TEMA
-   ============================================
-   Este arquivo entra em cena em main.jsx (import './index.css') e define
-   a base visual da aplicação.
-
-   O que ele realmente controla hoje:
-     - As variáveis CSS (--accent, --bg, --shadow...) usadas em App.css.
-     - A fonte base e o tamanho do texto raiz.
-     - A caixa "#root", que é o container onde o React monta as telas.
-
-   Observação importante: o layout do HelpDesk em si é feito com classes
-   do Bootstrap (bg-secondary, card, d-flex...), carregado em main.jsx.
-   Boa parte das regras abaixo veio do template inicial do Vite e hoje
-   não afeta as telas do sistema — mas as variáveis de tema são
-   referenciadas por App.css e podem ser reaproveitadas.            */
+/* Estilos globais e tema do HelpDesk. */
 
 /* ------------------------------------------------------------
    VARIÁVEIS DE TEMA (:root) + tipografia base
@@ -22,68 +7,38 @@
    abaixo, que sobrescreve as mesmas chaves).
    ------------------------------------------------------------ */
 :root {
-  /* Cores de texto e fundo do tema claro (padrão) */
-  --text: #6b6375;       /* Cor padrão do texto comum */
-  --text-h: #08060d;     /* Cor dos títulos (h1, h2) */
-  --bg: #fff;            /* Fundo da página */
-  --border: #e5e4e7;     /* Cor das bordas e divisórias */
-  --code-bg: #f4f3ec;    /* Fundo dos blocos <code> */
-  --accent: #aa3bff;     /* Cor de destaque (roxo do template) */
-  --accent-bg: rgba(170, 59, 255, 0.1);     /* Fundo translúcido do destaque */
-  --accent-border: rgba(170, 59, 255, 0.5); /* Borda do destaque */
-  --social-bg: rgba(244, 243, 236, 0.5);   /* Fundo dos botões de link */
-  /* Sombra padrão, com duas camadas (uma difusa e uma mais nítida). */
-  --shadow:
-    rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
-
-  /* Famílias de fonte: sans para o texto, heading para títulos,
-     mono para código. */
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
-
-  /* Base da tipografia: fonte, tamanho (18px) e entrelinha (145%). */
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;   /* Diz ao navegador que os dois temas existem */
+  --text: #334155;
+  --text-h: #0f172a;
+  --bg: #f8f9fa;
+  --surface: #ffffff;
+  --surface-soft: #f8f9fa;
+  --border: #dee2e6;
+  --accent: #6c757d;
+  --accent-bg: rgba(108, 117, 125, 0.12);
+  --brand-blue: #6c757d;
+  --brand-teal: #0f766e;
+  --brand-amber: #d97706;
+  --brand-danger: #dc2626;
+  --brand-success: #16a34a;
+  --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+  --sans: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --heading: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
+  font: 16px/1.5 var(--sans);
   color: var(--text);
   background: var(--bg);
-  font-synthesis: none;       /* Não "engessa" itálico/bold artificial */
-  text-rendering: optimizeLegibility;  /* Liga a suavização de texto */
-  -webkit-font-smoothing: antialiased;  /* Suavização no Chrome/Safari */
-  -moz-osx-font-smoothing: grayscale;   /* Suavização no Firefox */
-
-  /* Em telas menores, o texto raiz diminui para caber mais conteúdo. */
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
 }
 
-/* ------------------------------------------------------------
-   TEMA ESCURO
-   Ativado quando o sistema operacional do usuário está em modo
-   escuro. Sobrescreve apenas as VARIÁVEIS: como todas as regras
-   usam var(--...), a troca de tema acontece inteira aqui.
-   ------------------------------------------------------------ */
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: light) {
   :root {
-    --text: #9ca3af;       /* Texto claro para contraste no fundo escuro */
-    --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
-    --accent: #c084fc;     /* Roxo mais claro, legível no escuro */
-    --accent-bg: rgba(192, 132, 252, 0.15);
-    --accent-border: rgba(192, 132, 252, 0.5);
-    --social-bg: rgba(47, 48, 58, 0.5);
-    /* Sombra mais forte, para fazer sentido sobre fundo escuro. */
-    --shadow:
-      rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
-  }
-
-  /* Inverte a cor dos ícones de link para não sumirem no fundo escuro. */
-  #social .button-icon {
-    filter: invert(1) brightness(2);
+    --text: #cbd5e1;
+    --text-h: #f8fafc;
+    --bg: #0f172a;
+    --surface: #1e293b;
+    --surface-soft: #334155;
+    --border: #475569;
+    --accent: #60a5fa;
+    --accent-bg: rgba(96, 165, 250, 0.18);
+    --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   }
 }
 
@@ -102,6 +57,8 @@ html, body {
   margin: 0;
   width: 100%;
   overflow-x: hidden;
+  background: var(--bg);
+  color: var(--text);
 }
 
 /* ------------------------------------------------------------
@@ -112,12 +69,51 @@ html, body {
    das telas com sidebar é medido.
    ------------------------------------------------------------ */
 #root {
-  width: 100%;          /* Ocupa toda a largura, sem o antigo 1126px fixo */
-  min-height: 100svh;   /* svh = altura da menor janela visível (mobile) */
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  text-align: left;     /* Evita centralizar tudo; o Bootstrap cuida do resto */
+  width: 100%;
+  min-height: 100svh;
+}
+
+body, .bg-light {
+  background: var(--bg) !important;
+}
+
+.card, .modal-content, .dropdown-menu, .offcanvas {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border) !important;
+}
+
+.table, .table > :not(caption) > * > * {
+  color: var(--text);
+  background-color: transparent;
+  border-color: var(--border);
+}
+
+.form-control, .form-select, .input-group-text {
+  background: var(--surface);
+  color: var(--text);
+  border-color: var(--border);
+}
+
+.text-muted { color: #64748b !important; }
+
+.btn-primary {
+  background: var(--brand-blue);
+  border-color: var(--brand-blue);
+}
+
+.page-shell { width: 100%; }
+
+.page-title-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.55rem 1.5rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 1.05rem;
+  color: #fff;
+  background: #6c757d;
+  box-shadow: var(--shadow);
 }
 
 /* Títulos herdam a fonte de títulos, com peso mais leve que o padrão. */
@@ -183,6 +179,7 @@ code {
 .sidebar-helpdesk {
   width: 240px;
   flex-shrink: 0;          /* Impede a sidebar de "amassar" no desktop */
+  background: #1e3a8a !important;
 }
 
 @media (max-width: 991.98px) {

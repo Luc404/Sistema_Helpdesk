@@ -31,17 +31,23 @@ export const ROLE_LABEL = {
   USUARIO: 'Usuário',
   TECNICO: 'Técnico',
   ADMIN: 'Administrador',
+  GESTOR: 'Gestor',
 };
 
-// Página inicial de cada perfil, usada depois do login e como fallback dos
-// guards de rota (App.jsx). Centralizar aqui evita repetir os ternários.
 export const ROTA_INICIAL = {
   USUARIO: '/meus-chamados',
   TECNICO: '/chamados',
   ADMIN: '/admin',
+  GESTOR: '/gestor',
 };
 
-// Devolve a rota inicial de um perfil (fallback genérico "/home").
-export function rotaInicial(role) {
+export function rotaInicial(role, ehGestor = false) {
+  if (ehGestor) return ROTA_INICIAL.GESTOR;
   return ROTA_INICIAL[role] || '/home';
+}
+
+export function rotuloPerfil(usuario) {
+  if (!usuario) return '';
+  if (usuario.eh_gestor) return ROLE_LABEL.GESTOR;
+  return ROLE_LABEL[usuario.role] || usuario.role;
 }

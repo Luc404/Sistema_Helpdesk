@@ -36,6 +36,16 @@ export interface Chamado {
     prioridade_justificativa?: string | null;
     prioridade_origem?: 'IA' | 'HIBRIDA' | 'REGRA' | 'MANUAL' | null;
     prioridade_classificada_em?: string | null;
+    resposta_ia?: string | null;
+    resolucao_validada?: boolean;
+    resolucao_validada_em?: string | null;
+    validada_por_id?: number | null;
+    feedback_resolucao?: string | null;
+    requer_aprovacao_hardware?: boolean;
+    aprovacao_hardware?: 'APROVADO' | 'REPROVADO' | null;
+    aprovacao_hardware_justificativa?: string | null;
+    aprovado_por_id?: number | null;
+    aprovado_em?: string | null;
 }
 
 // Formato de GET /tickets/detalhes — mesmo Chamado, porém com os nomes
@@ -43,7 +53,9 @@ export interface Chamado {
 // É esta versão que as tabelas do frontend devem consumir.
 export interface ChamadoDetalhe extends Chamado {
     cliente_nome: string;
+    cliente_setor_id?: number | null;
     cliente_setor: string | null;
+    cliente_setor_gerente_id?: number | null;
     tecnico_nome: string | null;
     servico_nome: string;
     unidade_nome: string;
@@ -58,8 +70,8 @@ export interface ChamadoCreate {
     servico_id: number;
     unidade_id: number;
     tipo_problema: string;
-    tecnico_id?: number | null;
     copia_user_ids?: number[];
+    requer_aprovacao_hardware?: boolean;
 }
 
 // Corpo do PUT /tickets/{id} (TicketUpdate — update parcial:
@@ -72,13 +84,6 @@ export interface ChamadoUpdate {
     unidade_id?: number;
     tipo_problema?: string;
     tecnico_id?: number | null;
-}
-
-// Formato de GET e POST /tickets/{id}/copias
-export interface Copia {
-    id: number;
-    ticket_id: number;
-    user_id: number;
 }
 
 export interface ListaPaginada<T> {
@@ -152,29 +157,7 @@ export const chamadoService = {
     },
 
     // DELETE /tickets/{id} — permitido para o TÉCNICO ou para o dono do chamado.
-    // Devolve 204 (sem corpo). As cópias são removidas em cascata.
     async remover(id: number): Promise<void> {
         await api.delete(`/tickets/${id}`);
-    },
-
-    // GET /tickets/{id}/copias — lista os usuários em cópia do chamado.
-    async listarCopias(ticketId: number): Promise<Copia[]> {
-        const response = await api.get<Copia[]>(`/tickets/${ticketId}/copias`);
-        return response.data;
-    },
-
-    // POST /tickets/{id}/copias — body: { user_ids: [2, 3] }.
-    // O backend ignora quem já está na lista. Devolve a lista atualizada.
-    async adicionarCopias(ticketId: number, userIds: number[]): Promise<Copia[]> {
-        const response = await api.post<Copia[]>(`/tickets/${ticketId}/copias`, {
-            user_ids: userIds,
-        });
-        return response.data;
-    },
-
-    // DELETE /tickets/{id}/copias/{copiaId} — "copiaId" é o id do REGISTRO
-    // de cópia (tabela ticket_copias), não o id do usuário.
-    async removerCopia(ticketId: number, copiaId: number): Promise<void> {
-        await api.delete(`/tickets/${ticketId}/copias/${copiaId}`);
     },
 };

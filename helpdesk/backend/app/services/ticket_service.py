@@ -6,6 +6,7 @@
 # e a criação das cópias (usuários em cópia).
 
 from datetime import datetime, timezone
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session, aliased
 from fastapi import HTTPException
 
@@ -13,10 +14,11 @@ from app.models.servico import Servico
 from app.models.setor import Setor
 from app.models.ticket import Ticket, StatusEnum
 from app.models.unidade import Unidade
-from app.models.user import User, RoleEnum
-from app.models.ticket_copia import TicketCopia
+from app.models.user import User, RoleEnum, StatusEnum as UserStatusEnum
+from app.models.tecnico_servico import TecnicoServico
 from app.schemas.ticket_schema import TicketCreate, TicketUpdate
 from app.services.ai_service import ResultadoPrioridade
+from app.services.gestor_service import eh_gestor_do_cliente, setores_gerenciados_ids
 
 
 def get_ticket(db: Session, ticket_id: int) -> Ticket:
@@ -35,22 +37,25 @@ def query_visiveis(db: Session, current_user: User, status=None):
 
     Regras:
       - TÉCNICO e ADMIN: enxergam todos os chamados.
-      - USUÁRIO: os que ele abriu + os que está em cópia.
+      - GESTOR: os chamados dos clientes dos setores que ele gerencia,
+        além dos próprios.
+      - USUÁRIO: os que ele abriu.
     """
     query = db.query(Ticket)
 
     if current_user.role not in (RoleEnum.TECNICO, RoleEnum.ADMIN):
-        ticket_ids_em_copia = [
-            c.ticket_id
-            for c in db.query(TicketCopia.ticket_id).filter(
-                TicketCopia.user_id == current_user.id
-            )
-        ]
+        filtros = [Ticket.cliente_id == current_user.id]
 
-        query = query.filter(
-            (Ticket.cliente_id == current_user.id)
-            | (Ticket.id.in_(ticket_ids_em_copia))
-        )
+        setores_ids = setores_gerenciados_ids(db, current_user)
+        if setores_ids:
+            clientes_ids = [
+                linha[0]
+                for linha in db.query(User.id).filter(User.setor_id.in_(setores_ids)).all()
+            ]
+            if clientes_ids:
+                filtros.append(Ticket.cliente_id.in_(clientes_ids))
+
+        query = query.filter(or_(*filtros))
 
     if status is not None:
         query = query.filter(Ticket.status == status)
@@ -150,6 +155,16 @@ def get_tickets_detalhe(
                 "prioridade_justificativa": t.prioridade_justificativa,
                 "prioridade_origem": t.prioridade_origem,
                 "prioridade_classificada_em": t.prioridade_classificada_em,
+                "resposta_ia": t.resposta_ia,
+                "resolucao_validada": t.resolucao_validada,
+                "resolucao_validada_em": t.resolucao_validada_em,
+                "validada_por_id": t.validada_por_id,
+                "feedback_resolucao": t.feedback_resolucao,
+                "requer_aprovacao_hardware": t.requer_aprovacao_hardware,
+                "aprovacao_hardware": t.aprovacao_hardware,
+                "aprovacao_hardware_justificativa": t.aprovacao_hardware_justificativa,
+                "aprovado_por_id": t.aprovado_por_id,
+                "aprovado_em": t.aprovado_em,
                 "tipo_problema": t.tipo_problema,
                 "data_criacao": t.data_criacao,
                 "data_atualizacao": t.data_atualizacao,
@@ -160,8 +175,10 @@ def get_tickets_detalhe(
                 "unidade_id": t.unidade_id,
                 # Nomes resolvidos pelo JOIN
                 "cliente_nome": cli.nome,
+                "cliente_setor_id": cli.setor_id,
                 # outerjoin: cliente sem setor devolve None, não erro.
                 "cliente_setor": setor_cli.nome if setor_cli else None,
+                "cliente_setor_gerente_id": setor_cli.gerente_id if setor_cli else None,
                 # outerjoin: chamado sem técnico devolve None, não erro.
                 "tecnico_nome": tec.nome if tec else None,
                 "servico_nome": servico.nome,
@@ -170,6 +187,45 @@ def get_tickets_detalhe(
         )
 
     return tickets
+
+
+def _selecionar_tecnico_automatico(db: Session, servico_id: int) -> int | None:
+    """Seleciona o técnico mais apto para o serviço.
+
+    Critério: técnico ATIVO habilitado no serviço, menor carga de chamados
+    ABERTO/EM_ANDAMENTO; desempate por menor id. Se nenhum técnico estiver
+    habilitado para o serviço, usa qualquer técnico ATIVO com menor carga.
+    """
+    carga = (
+        db.query(Ticket.tecnico_id.label("tecnico_id"), func.count(Ticket.id).label("qtd"))
+        .filter(Ticket.status.in_([StatusEnum.ABERTO, StatusEnum.EM_ANDAMENTO]))
+        .filter(Ticket.tecnico_id.isnot(None))
+        .group_by(Ticket.tecnico_id)
+        .subquery()
+    )
+
+    candidato = (
+        db.query(User.id)
+        .join(TecnicoServico, TecnicoServico.user_id == User.id)
+        .outerjoin(carga, carga.c.tecnico_id == User.id)
+        .filter(TecnicoServico.servico_id == servico_id)
+        .filter(User.role == RoleEnum.TECNICO)
+        .filter(User.status == UserStatusEnum.ATIVO)
+        .order_by(func.coalesce(carga.c.qtd, 0).asc(), User.id.asc())
+        .first()
+    )
+    if candidato:
+        return candidato[0]
+
+    fallback = (
+        db.query(User.id)
+        .outerjoin(carga, carga.c.tecnico_id == User.id)
+        .filter(User.role == RoleEnum.TECNICO)
+        .filter(User.status == UserStatusEnum.ATIVO)
+        .order_by(func.coalesce(carga.c.qtd, 0).asc(), User.id.asc())
+        .first()
+    )
+    return fallback[0] if fallback else None
 
 
 def create_ticket(
@@ -184,15 +240,7 @@ def create_ticket(
     - A prioridade vem da classificação automática (IA ou fallback).
     - Cria também os registros de cópia caso `copia_user_ids` seja enviado.
     """
-    copia_ids = data.copia_user_ids or []
-
-    if copia_ids:
-        if len(set(copia_ids)) != len(copia_ids):
-            raise HTTPException(status_code=409, detail="Usuário já está em cópia neste ticket")
-
-        encontrados = db.query(User.id).filter(User.id.in_(copia_ids)).all()
-        if len(encontrados) != len(set(copia_ids)):
-            raise HTTPException(status_code=404, detail="Usuário não encontrado")
+    tecnico_id = _selecionar_tecnico_automatico(db, data.servico_id)
 
     ticket = Ticket(
         titulo=data.titulo,
@@ -204,21 +252,13 @@ def create_ticket(
         prioridade_origem=classificacao.origem,
         prioridade_classificada_em=datetime.now(timezone.utc),
         cliente_id=cliente.id,
-        tecnico_id=data.tecnico_id,
+        tecnico_id=tecnico_id,
         servico_id=data.servico_id,
         unidade_id=data.unidade_id,
         tipo_problema=data.tipo_problema,
+        requer_aprovacao_hardware=data.requer_aprovacao_hardware,
     )
     db.add(ticket)
-    # flush() grava o INSERT sem fechar a transação: é o que faz o ticket.id
-    # existir já neste ponto, permitindo que as cópias abaixo sejam criadas com ele.
-    db.flush()
-
-    # Um registro de cópia por id enviado. O acesso ao ticket já foi
-    # garantido pelo router antes de chegar aqui.
-    for user_id in copia_ids:
-        db.add(TicketCopia(ticket_id=ticket.id, user_id=user_id))
-
     db.commit()
     db.refresh(ticket)
     return ticket
@@ -250,11 +290,7 @@ def update_ticket(db: Session, ticket_id: int, data: TicketUpdate) -> Ticket:
 
 
 def delete_ticket(db: Session, ticket_id: int) -> None:
-    """Remove um ticket (as cópias são removidas em cascata).
-
-    A cascata vem do relationship "copias" com cascade="all, delete-orphan"
-    definido em app/models/ticket.py — não é preciso apagar as cópias aqui.
-    """
+    """Remove um ticket."""
     ticket = get_ticket(db, ticket_id)
     db.delete(ticket)
     db.commit()
@@ -264,6 +300,7 @@ def can_access(db: Session, ticket_id: int, user: User) -> Ticket:
     """Verifica se o usuário pode acessar um ticket específico.
 
     - TÉCNICO e ADMIN: sempre podem.
+    - GESTOR: pode acessar chamados dos clientes do seu setor.
     - USUÁRIO: apenas se abriu o ticket ou está em cópia (senão -> 403).
     """
     ticket = get_ticket(db, ticket_id)
@@ -272,13 +309,11 @@ def can_access(db: Session, ticket_id: int, user: User) -> Ticket:
     if user.role in (RoleEnum.TECNICO, RoleEnum.ADMIN):
         return ticket
 
-    # Para o usuário comum, basta estar na lista de cópias do ticket.
-    is_copia = db.query(TicketCopia).filter(
-        TicketCopia.ticket_id == ticket_id, TicketCopia.user_id == user.id
-    ).first()
+    cliente = db.get(User, ticket.cliente_id)
+    if eh_gestor_do_cliente(db, user, cliente):
+        return ticket
 
-    # Não é dono e não está em cópia -> recusa o acesso.
-    if ticket.cliente_id != user.id and not is_copia:
+    if ticket.cliente_id != user.id:
         raise HTTPException(status_code=403, detail="Você não tem acesso a este ticket")
 
     return ticket

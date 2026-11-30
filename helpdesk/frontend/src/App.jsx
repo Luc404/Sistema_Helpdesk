@@ -17,10 +17,10 @@ import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 // AuthProvider: guarda e distribui a sessão do usuário (envolve TODAS as rotas).
 import { AuthProvider } from './context/AuthProvider';
 // useAuth: hook que as rotas abaixo usam para ler a sessão.
-import { useAuth } from './context/auth-context';
+import { rotaInicial, useAuth } from './context/auth-context';
 
-import Login from './pages/Login';                 // Página de entrada (rota "/")
-import Cadastro from './pages/Cadastro';           // Página de criação de conta (rota "/cadastro")
+import Login from './pages/Login';
+import Cadastro from './pages/Cadastro';
 import EsqueceuSenha from './pages/EsqueceuSenha';
 import RedefinirSenha from './pages/RedefinirSenha';
 import { Home } from './pages/Home';
@@ -29,48 +29,37 @@ import { CriarChamado } from './pages/CriarChamado';
 import { ChamadosTecnico } from './pages/ChamadosTecnico';
 import { ServicosTecnico } from './pages/ServicosTecnico';
 import { SetoresAdmin } from './pages/SetoresAdmin';
+import { UsuariosAdmin } from './pages/UsuariosAdmin';
 import { UnidadesAdmin } from './pages/UnidadesAdmin';
 import { AdminHome } from './pages/AdminHome';
+import { GestorHome } from './pages/GestorHome';
 import { Sobre } from './pages/Sobre';
 import { ChatFuncionarios } from './pages/ChatFuncionarios';
 import { NaoEncontrado } from './pages/NaoEncontrado';
 
-import { rotaInicial } from './context/auth-context';
-
-// Bloqueia o acesso a quem não está logado e aplica filtros por perfil:
-//  - somenteTecnico: exige role TECNICO
-//  - somenteAdmin:   exige role ADMIN
-//
-// "children" é a página a ser exibida se o acesso for liberado.
-// A checagem da role é feita no CLIENTE (comparando com o valor do banco),
-// mas o backend repete a validação em cada rota protegida — a checagem
-// aqui é só para melhorar a navegação, não é a barreira de segurança.
-const RotaProtegida = ({ children, somenteTecnico = false, somenteAdmin = false }) => {
+const RotaProtegida = ({
+  children,
+  perfis = null,
+  somenteGestor = false,
+}) => {
   const { usuario, carregando } = useAuth();
 
-  // Enquanto a sessão não foi revalidada com o backend, não renderiza nada.
-  // Sem isso, o usuário veria um piscar na tela de login a cada recarga,
-  // porque "usuario" começa null antes da resposta de GET /auth/me.
   if (carregando) {
     return null;
   }
 
-  // Sem sessão: volta para a tela de login.
   if (!usuario) {
     return <Navigate to="/" replace />;
   }
 
-  // Logado, mas sem o perfil exigido: cada perfil cai na sua página inicial
-  // (rotaInicial em context/auth-context.js) em vez de receber um erro.
-  if (somenteTecnico && usuario.role !== 'TECNICO') {
-    return <Navigate to={rotaInicial(usuario.role)} replace />;
+  if (somenteGestor && !usuario.eh_gestor) {
+    return <Navigate to={rotaInicial(usuario.role, usuario.eh_gestor)} replace />;
   }
 
-  if (somenteAdmin && usuario.role !== 'ADMIN') {
-    return <Navigate to={rotaInicial(usuario.role)} replace />;
+  if (perfis && !perfis.includes(usuario.role)) {
+    return <Navigate to={rotaInicial(usuario.role, usuario.eh_gestor)} replace />;
   }
 
-  // Acesso liberado: renderiza a página pedida.
   return children;
 };
 
@@ -87,7 +76,7 @@ const RotaPublica = ({ children }) => {
 
   // Já logado: cada role cai direto na sua área (rotaInicial em auth-context.js).
   if (usuario) {
-    return <Navigate to={rotaInicial(usuario.role)} replace />;
+    return <Navigate to={rotaInicial(usuario.role, usuario.eh_gestor)} replace />;
   }
 
   return children;
@@ -152,19 +141,37 @@ export default function App() {
 
           <Route path="/criar-chamado" element={<RotaProtegida><CriarChamado /></RotaProtegida>} />
 
-          {/* Página exclusiva do perfil TÉCNICO. */}
-          <Route path="/chamados" element={<RotaProtegida somenteTecnico><ChamadosTecnico /></RotaProtegida>} />
+          <Route
+            path="/chamados"
+            element={
+              <RotaProtegida perfis={['TECNICO', 'ADMIN']}>
+                <ChamadosTecnico />
+              </RotaProtegida>
+            }
+          />
 
-          {/* Gerenciamento de serviços, exclusivo do TÉCNICO. */}
-          <Route path="/servicos" element={<RotaProtegida somenteTecnico><ServicosTecnico /></RotaProtegida>} />
+          <Route
+            path="/servicos"
+            element={
+              <RotaProtegida somenteGestor>
+                <ServicosTecnico />
+              </RotaProtegida>
+            }
+          />
 
-          {/* Gerenciamento de setores e unidades, agora exclusivo do ADMIN. */}
-          <Route path="/setores" element={<RotaProtegida somenteAdmin><SetoresAdmin /></RotaProtegida>} />
+          <Route
+            path="/gestor"
+            element={
+              <RotaProtegida somenteGestor>
+                <GestorHome />
+              </RotaProtegida>
+            }
+          />
 
-          <Route path="/unidades" element={<RotaProtegida somenteAdmin><UnidadesAdmin /></RotaProtegida>} />
-
-          {/* Painel do administrador: chamados em tempo real e convites. */}
-          <Route path="/admin" element={<RotaProtegida somenteAdmin><AdminHome /></RotaProtegida>} />
+          <Route path="/setores" element={<RotaProtegida perfis={['ADMIN']}><SetoresAdmin /></RotaProtegida>} />
+          <Route path="/usuarios" element={<RotaProtegida perfis={['ADMIN']}><UsuariosAdmin /></RotaProtegida>} />
+          <Route path="/unidades" element={<RotaProtegida perfis={['ADMIN']}><UnidadesAdmin /></RotaProtegida>} />
+          <Route path="/admin" element={<RotaProtegida perfis={['ADMIN']}><AdminHome /></RotaProtegida>} />
 
           <Route path="*" element={<NaoEncontrado />} />
         </Routes>

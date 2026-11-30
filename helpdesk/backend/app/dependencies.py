@@ -13,6 +13,7 @@ from app.config import settings
 from app.database import get_db
 from app.models.user import User, RoleEnum, StatusEnum
 from app.security import decode_token
+from app.services.gestor_service import eh_gestor
 
 # Esquema HTTP Bearer: o cliente envia o token no header "Authorization: Bearer <token>".
 # auto_error=False para tratarmos o erro manualmente (retornando 401 com mensagem própria).
@@ -105,5 +106,25 @@ def require_roles(*roles: RoleEnum):
             )
 
         return current_user
+
+    return checker
+
+
+def require_gestor_ou_role(*roles: RoleEnum):
+    """
+    Fábrica de dependência para rotas permitidas a ADMIN/TECNICO e também
+    ao gestor definido em Setor.gerente_id.
+    """
+    def checker(
+        current_user: User = Depends(get_current_user),
+        db: Session = Depends(get_db),
+    ) -> User:
+        if current_user.role in roles or eh_gestor(db, current_user):
+            return current_user
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Você não tem permissão para executar esta ação",
+        )
 
     return checker

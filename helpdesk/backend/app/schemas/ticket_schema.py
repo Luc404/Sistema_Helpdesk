@@ -27,8 +27,7 @@ class TicketCreate(BaseModel):
     servico_id: int                  # Serviço solicitado
     unidade_id: int                  # Unidade relacionada ao chamado
     tipo_problema: TipoProblema      # "duvida" ou "defeito"
-    tecnico_id: Optional[int] = None # Técnico já pode ser indicado na abertura
-    copia_user_ids: Optional[list[int]] = None  # Usuários em cópia
+    requer_aprovacao_hardware: bool = False     # Troca de hardware precisa de gestor
 
 
 class TicketUpdate(PartialUpdate):
@@ -62,6 +61,16 @@ class TicketResponse(BaseModel):
     prioridade_justificativa: Optional[str] = None        # Explicação curta
     prioridade_origem: Optional[str] = None               # IA, HIBRIDA, REGRA ou MANUAL
     prioridade_classificada_em: Optional[datetime] = None # Quando foi classificada
+    resposta_ia: Optional[str] = None
+    resolucao_validada: bool = False
+    resolucao_validada_em: Optional[datetime] = None
+    validada_por_id: Optional[int] = None
+    feedback_resolucao: Optional[str] = None
+    requer_aprovacao_hardware: bool = False
+    aprovacao_hardware: Optional[str] = None
+    aprovacao_hardware_justificativa: Optional[str] = None
+    aprovado_por_id: Optional[int] = None
+    aprovado_em: Optional[datetime] = None
 
     class Config:
         # Permite montar o schema a partir de um objeto do SQLAlchemy
@@ -95,7 +104,9 @@ class TicketDetalheResponse(BaseModel):
 
     # Nomes resolvidos pelo backend (evitam N requisições no frontend)
     cliente_nome: str                   # Nome de quem abriu
+    cliente_setor_id: Optional[int] = None
     cliente_setor: Optional[str] = None # Setor/departamento de quem abriu (nulo se não tiver)
+    cliente_setor_gerente_id: Optional[int] = None
     tecnico_nome: Optional[str] = None  # Nome do técnico (nulo se não atribuído)
     servico_nome: str                   # Nome do serviço
     unidade_nome: str                   # Nome da unidade
@@ -106,3 +117,13 @@ class TicketDetalheResponse(BaseModel):
     prioridade_justificativa: Optional[str] = None
     prioridade_origem: Optional[str] = None
     prioridade_classificada_em: Optional[datetime] = None
+    resposta_ia: Optional[str] = None
+    resolucao_validada: bool = False
+    resolucao_validada_em: Optional[datetime] = None
+    validada_por_id: Optional[int] = None
+    feedback_resolucao: Optional[str] = None
+    requer_aprovacao_hardware: bool = False
+    aprovacao_hardware: Optional[str] = None
+    aprovacao_hardware_justificativa: Optional[str] = None
+    aprovado_por_id: Optional[int] = None
+    aprovado_em: Optional[datetime] = None

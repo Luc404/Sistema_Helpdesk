@@ -59,6 +59,17 @@ class Ticket(Base):
     prioridade_origem = Column(String(20), nullable=True)
     prioridade_classificada_em = Column(DateTime(timezone=True), nullable=True)
 
+    resposta_ia = Column(Text, nullable=True)
+    resolucao_validada = Column(Boolean, nullable=False, default=False, server_default="0")
+    resolucao_validada_em = Column(DateTime(timezone=True), nullable=True)
+    validada_por_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    feedback_resolucao = Column(Text, nullable=True)
+    requer_aprovacao_hardware = Column(Boolean, nullable=False, default=False, server_default="0")
+    aprovacao_hardware = Column(String(20), nullable=True)
+    aprovacao_hardware_justificativa = Column(Text, nullable=True)
+    aprovado_por_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    aprovado_em = Column(DateTime(timezone=True), nullable=True)
+
     # Datas de criação e de última atualização (devem ser usadas no update).
     data_criacao = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
     data_atualizacao = Column(DateTime(timezone=True), default=lambda: datetime.now(timezone.utc))
@@ -81,3 +92,6 @@ class Ticket(Base):
     unidade = relationship("Unidade", back_populates="tickets")
     # Cópias (usuários em cópia): se o ticket for apagado, as cópias são apagadas junto.
     copias = relationship("TicketCopia", cascade="all, delete-orphan")
+    mensagens = relationship("MensagemTicket", cascade="all, delete-orphan")
+    validada_por = relationship("User", foreign_keys=[validada_por_id])
+    aprovado_por = relationship("User", foreign_keys=[aprovado_por_id])

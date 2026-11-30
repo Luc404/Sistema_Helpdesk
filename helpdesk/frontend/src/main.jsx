@@ -18,16 +18,11 @@ import { StrictMode } from 'react'
 // createRoot: cria a raiz da aplicação React 19 em um elemento do DOM.
 import { createRoot } from 'react-dom/client'
 
-// Estilo global do projeto (variáveis CSS, fonte base, etc.).
-import './index.css'
-
-// Componente raiz da aplicação: define o roteamento de todas as telas.
-import App from './App.jsx'
-
-// Bootstrap e os ícones são carregados por aqui (e não no index.html)
-// para que o Vite possa tratar esses arquivos durante o build.
 import 'bootstrap/dist/css/bootstrap.min.css';
 import 'bootstrap-icons/font/bootstrap-icons.css';
+import './index.css';
+
+import App from './App.jsx';
 
 // Monta a aplicação dentro da <div id="root"> do index.html.
 createRoot(document.getElementById('root')).render(

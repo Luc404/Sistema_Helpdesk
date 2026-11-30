@@ -37,6 +37,7 @@ class UserResponse(BaseModel):
     unidade_id: Optional[int] = None   # Unidade a qual pertence
     setor_id: Optional[int] = None     # Setor/departamento do usuário
     area_atuacao: Optional[str] = None # Área de atuação do técnico
+    servicos_ids: list[int] = Field(default_factory=list)  # Serviços que o técnico atende
     status: StatusEnum                 # ATIVO (entra no sistema) ou INATIVO
     role: RoleEnum                     # USUARIO ou TECNICO (permissão)
     data_criacao: datetime             # Momento do cadastro (UTC)
@@ -62,6 +63,7 @@ class UserUpdate(PartialUpdate):
     unidade_id: Optional[int] = None       # Move o usuário para outra unidade
     setor_id: Optional[int] = None         # Move o usuário para outro setor
     area_atuacao: Optional[str] = None     # Altera a área de atuação do técnico
+    servicos_ids: Optional[list[int]] = None  # Serviços que o técnico atende
     status: Optional[StatusEnum] = None    # Ativa/desativa a conta (só ADMIN)
     role: Optional[RoleEnum] = None        # Troca o perfil (só ADMIN)
 

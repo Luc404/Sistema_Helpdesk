@@ -38,11 +38,12 @@ export const MeusChamadosUsuario = () => {
 
   return (
     <SidebarLayout>
-      <div className="text-center mb-4">
-        <span className="bg-secondary text-white px-5 py-2 rounded-pill fw-bold fs-5">Meus chamados</span>
-      </div>
+      <div className="page-shell">
+        <div className="mb-3">
+          <span className="page-title-pill">Meus chamados</span>
+        </div>
 
-      <div className="card p-3 border-secondary shadow-sm">
+        <div className="card p-3 border-0 shadow-sm">
         <div className="mb-3">
           <div className="input-group rounded-pill border bg-white">
             <span className="input-group-text bg-transparent border-0 pe-0 ms-2">
@@ -135,12 +136,13 @@ export const MeusChamadosUsuario = () => {
         </div>
       </div>
 
-      {chamadoDetalhe && (
-        <DetalhesChamado
-          chamado={chamadoDetalhe}
-          onFechar={() => setChamadoDetalhe(null)}
-        />
-      )}
+        {chamadoDetalhe && (
+          <DetalhesChamado
+            chamado={chamadoDetalhe}
+            onFechar={() => setChamadoDetalhe(null)}
+          />
+        )}
+      </div>
     </SidebarLayout>
   );
 };
