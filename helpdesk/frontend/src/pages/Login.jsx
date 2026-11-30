@@ -54,8 +54,7 @@ export default function Login() {
       // O login delega ao contexto, que chama o backend e guarda o perfil
       const user = await login(email, senha);
 
-      // Cada role cai na sua página inicial (rotaInicial em auth-context.js)
-      navigate(rotaInicial(user.role));
+      navigate(rotaInicial(user.role, user.eh_gestor));
     } catch (error) {
       // 401 (credenciais erradas) e 403 (conta inativa) trazem a mensagem
       // do backend no campo "detail".
@@ -77,7 +76,7 @@ export default function Login() {
 
     try {
       const user = await loginMaster(chave.trim());
-      navigate(rotaInicial(user.role));
+      navigate(rotaInicial(user.role, user.eh_gestor));
     } catch (error) {
       setErro(error.response?.data?.detail || 'Chave mestre inválida.');
     } finally {

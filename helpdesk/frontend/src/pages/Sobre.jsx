@@ -14,7 +14,7 @@ import { SidebarLayout } from './SidebarLayout';
 import { useRequisicao } from '../hooks/useRequisicao';
 import { unidadeService } from '../services/unidadeService';
 import { setorService } from '../services/setorService';
-import { useAuth, ROLE_LABEL } from '../context/auth-context';
+import { rotuloPerfil, useAuth } from '../context/auth-context';
 
 // Página informativa do sistema.
 export const Sobre = () => {
@@ -49,10 +49,9 @@ export const Sobre = () => {
 
           <div className="card-body bg-secondary text-white">
             <p className="small">
-              O HelpDesk é o sistema de gestão de chamados de suporte interno.
-              O usuário comum abre e acompanha seus chamados; o perfil técnico
-              atende chamados e gerencia serviços; o administrador gerencia
-              unidades e setores e acompanha todos os chamados em tempo real.
+              O HelpDesk centraliza chamados, comunicação e aprovações. Usuários abrem e acompanham
+              chamados; técnicos atendem a fila; gestores aprovam hardware, gerenciam serviços e
+              acompanham os chamados do seu setor; administradores configuram a estrutura da empresa.
             </p>
 
             <hr className="border-light" />
@@ -66,7 +65,7 @@ export const Sobre = () => {
                 <strong>E-mail:</strong> {usuario?.email}
               </li>
               <li>
-                <strong>Perfil:</strong> {ROLE_LABEL[usuario?.role] || usuario?.role}
+                <strong>Perfil:</strong> {rotuloPerfil(usuario)}
               </li>
               <li>
                 <strong>Unidade:</strong> {nomeUnidade}
@@ -77,6 +76,12 @@ export const Sobre = () => {
               {isTecnico && (
                 <li>
                   <strong>Área de atuação:</strong> {usuario?.area_atuacao || 'não informada'}
+                </li>
+              )}
+              {usuario?.eh_gestor && (
+                <li>
+                  <strong>Setores gerenciados:</strong>{' '}
+                  {(usuario.setores_gerenciados || []).map((s) => s.nome).join(', ') || 'não informado'}
                 </li>
               )}
             </ul>

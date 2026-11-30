@@ -324,7 +324,7 @@ export const ChatFuncionarios = () => {
   };
 
   const sairDasConversas = () => {
-    navigate(usuario ? rotaInicial(usuario.role) : '/home');
+    navigate(usuario ? rotaInicial(usuario.role, usuario.eh_gestor) : '/home');
   };
 
   const tituloConversa = grupoAtual ? grupoAtual.nome : 'Sala geral';

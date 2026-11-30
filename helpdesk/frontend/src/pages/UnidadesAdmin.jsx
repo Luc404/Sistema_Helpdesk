@@ -19,13 +19,13 @@ import { GerenciarUnidades } from '../components/GerenciarUnidades';
 export const UnidadesAdmin = () => {
   return (
     <SidebarLayout>
-      {/* Título da página */}
-      <div className="text-center mb-3">
-        <span className="bg-secondary text-white px-5 py-2 rounded-pill fw-bold fs-5">unidades</span>
+      <div className="page-shell">
+        <div className="mb-3">
+          <span className="page-title-pill">Unidades</span>
+          <p className="text-muted mt-2 mb-0">Gerencie as unidades físicas da empresa.</p>
+        </div>
+        <GerenciarUnidades />
       </div>
-
-      {/* Cadastro, edição, remoção e listagem das unidades. */}
-      <GerenciarUnidades />
     </SidebarLayout>
   );
 };

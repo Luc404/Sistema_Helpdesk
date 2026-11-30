@@ -136,7 +136,7 @@ export const GerenciarUnidades = () => {
   };
 
   return (
-    <div className="card p-3 border-secondary shadow-sm mb-4">
+    <div className="card p-3 border-0 shadow-sm mb-4">
       {/* Cabeçalho do bloco */}
       <div className="d-flex justify-content-center align-items-center text-center position-relative mb-3">
         <div>

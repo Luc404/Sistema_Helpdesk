@@ -18,6 +18,7 @@
 // em App.jsx).
 
 import { useCallback, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { SidebarLayout } from './SidebarLayout';
 import { useRequisicao } from '../hooks/useRequisicao';
 import { useChamadosTempoReal } from '../hooks/useChamadosTempoReal';
@@ -181,11 +182,21 @@ export const AdminHome = () => {
   return (
     <SidebarLayout>
       {/* Chamados em tempo real */}
-      <div className="text-center mb-3">
-        <span className="bg-secondary text-white px-5 py-2 rounded-pill fw-bold fs-5">
-          Painel Administrativo
-        </span>
-      </div>
+      <div className="page-shell">
+        <div className="d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
+          <div>
+            <span className="page-title-pill">Painel Administrativo</span>
+            <p className="text-muted mt-2 mb-0">Visão geral, convites e acompanhamento em tempo real.</p>
+          </div>
+          <div className="d-flex gap-2">
+            <Link to="/chamados" className="btn btn-outline-primary btn-sm rounded-pill fw-bold">
+              <i className="bi bi-kanban me-1"></i>Kanban
+            </Link>
+            <Link to="/usuarios" className="btn btn-outline-secondary btn-sm rounded-pill fw-bold">
+              <i className="bi bi-people me-1"></i>Usuários
+            </Link>
+          </div>
+        </div>
 
       {/* Estado da conexão websocket: indica se a fila é "ao vivo" agora. */}
       <div className="d-flex justify-content-center align-items-center gap-2 mb-3">
@@ -498,13 +509,13 @@ export const AdminHome = () => {
         )}
       </div>
 
-      {/* Detalhes do chamado clicado na tabela em tempo real. */}
-      {chamadoDetalhe && (
-        <DetalhesChamado
-          chamado={chamadoDetalhe}
-          onFechar={() => setChamadoDetalhe(null)}
-        />
-      )}
+        {chamadoDetalhe && (
+          <DetalhesChamado
+            chamado={chamadoDetalhe}
+            onFechar={() => setChamadoDetalhe(null)}
+          />
+        )}
+      </div>
     </SidebarLayout>
   );
 };
