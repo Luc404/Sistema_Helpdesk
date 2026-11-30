@@ -179,7 +179,9 @@ code {
 .sidebar-helpdesk {
   width: 240px;
   flex-shrink: 0;          /* Impede a sidebar de "amassar" no desktop */
-  background: #1e3a8a !important;
+  background: #ffffff !important;
+  color: #334155 !important;
+  border-right: 1px solid #dee2e6;
 }
 
 @media (max-width: 991.98px) {
