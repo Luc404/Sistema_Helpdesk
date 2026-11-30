@@ -39,6 +39,7 @@ export const GerenciarUsuarios = () => {
     role: 'USUARIO',
     status: 'ATIVO',
     area: '',
+    setorGerenciado: '',
   });
   const [erro, setErro] = useState('');
   const [sucesso, setSucesso] = useState('');
@@ -48,6 +49,7 @@ export const GerenciarUsuarios = () => {
   const nomeUnidade = (id) => unidades?.find((item) => item.id === id)?.nome || '—';
   const nomeSetor = (id) => setores?.find((item) => item.id === id)?.nome || '—';
   const rotuloRole = (valor) => ROLES.find((item) => item.valor === valor)?.rotulo || valor;
+  const gestorDoSetor = (setorId) => setores?.find((s) => s.id === Number(setorId))?.gerente_id;
 
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -65,6 +67,7 @@ export const GerenciarUsuarios = () => {
       role: 'USUARIO',
       status: 'ATIVO',
       area: '',
+      setorGerenciado: '',
     });
   };
 
@@ -83,25 +86,32 @@ export const GerenciarUsuarios = () => {
       return;
     }
 
+    if (form.role === 'GESTOR' && !form.setorGerenciado) {
+      setErro('Selecione o setor que o gestor irá gerenciar.');
+      return;
+    }
+
     setEnviando(true);
 
     try {
       const unidadeId = form.unidade ? Number(form.unidade) : null;
-      const setorId = form.setor ? Number(form.setor) : null;
+      const setorId = form.setor ? Number(form.setor) : (form.setorGerenciado ? Number(form.setorGerenciado) : null);
       const area = form.role === 'TECNICO' ? form.area.trim() || null : null;
+      const roleApi = form.role === 'GESTOR' ? 'USUARIO' : form.role;
+      const setorGerenciadoId = form.setorGerenciado ? Number(form.setorGerenciado) : null;
 
+      let usuarioId = editandoId;
       if (editandoId) {
         await usuarioService.atualizar(editandoId, {
           nome: form.nome.trim(),
           email: form.email.trim(),
           unidade_id: unidadeId,
           setor_id: setorId,
-          role: form.role,
+          role: roleApi,
           status: form.status,
           area_atuacao: area,
           ...(form.senha ? { senha: form.senha } : {}),
         });
-        setSucesso('Usuário atualizado com sucesso.');
       } else {
         const criado = await usuarioService.criar({
           nome: form.nome.trim(),
@@ -111,16 +121,20 @@ export const GerenciarUsuarios = () => {
           setor_id: setorId,
           area_atuacao: area,
         });
-
-        if (form.role !== 'USUARIO' || form.status !== 'ATIVO') {
+        usuarioId = criado.id;
+        if (roleApi !== 'USUARIO' || form.status !== 'ATIVO') {
           await usuarioService.atualizar(criado.id, {
-            role: form.role,
+            role: roleApi,
             status: form.status,
           });
         }
-        setSucesso('Usuário cadastrado com sucesso.');
       }
 
+      if (setorGerenciadoId && usuarioId) {
+        await setorService.atualizar(setorGerenciadoId, { gerente_id: usuarioId });
+      }
+
+      setSucesso(form.role === 'GESTOR' ? 'Gestor salvo e vinculado ao setor.' : 'Usuário salvo com sucesso.');
       limparForm();
       await recarregar();
     } catch (falha) {
@@ -134,6 +148,7 @@ export const GerenciarUsuarios = () => {
   const iniciarEdicao = (usuario) => {
     setErro('');
     setSucesso('');
+    const setorGerenciado = setores?.find((s) => s.gerente_id === usuario.id);
     setEditandoId(usuario.id);
     setForm({
       nome: usuario.nome,
@@ -141,9 +156,10 @@ export const GerenciarUsuarios = () => {
       senha: '',
       unidade: usuario.unidade_id ? String(usuario.unidade_id) : '',
       setor: usuario.setor_id ? String(usuario.setor_id) : '',
-      role: usuario.role,
+      role: setorGerenciado ? 'GESTOR' : usuario.role,
       status: usuario.status,
       area: usuario.area_atuacao || '',
+      setorGerenciado: setorGerenciado ? String(setorGerenciado.id) : '',
     });
   };
 
@@ -246,6 +262,7 @@ export const GerenciarUsuarios = () => {
               {ROLES.map((item) => (
                 <option key={item.valor} value={item.valor}>{item.rotulo}</option>
               ))}
+              <option value="GESTOR">Gestor</option>
             </select>
           </div>
 
@@ -314,6 +331,27 @@ export const GerenciarUsuarios = () => {
             </div>
           )}
 
+          {form.role === 'GESTOR' && (
+            <div className="col-md-4">
+              <label className="form-label small fw-bold" htmlFor="usuarioSetorGerenciado">Setor gerenciado</label>
+              <select
+                id="usuarioSetorGerenciado"
+                name="setorGerenciado"
+                className="form-select form-select-sm"
+                value={form.setorGerenciado}
+                onChange={handleChange}
+                required
+              >
+                <option value="">Selecione o setor</option>
+                {setores?.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.nome}{item.gerente_id && String(item.gerente_id) !== String(editandoId || '') ? ' (já tem gestor)' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="col-md-2 d-flex align-items-end gap-2">
             <button type="submit" disabled={enviando} className="btn btn-secondary btn-sm rounded-pill px-3 fw-bold w-100">
               {enviando ? 'Salvando...' : editandoId ? 'Salvar' : 'Cadastrar'}
@@ -354,7 +392,12 @@ export const GerenciarUsuarios = () => {
                 <tr key={usuario.id} className={editandoId === usuario.id ? 'table-warning' : ''}>
                   <td className="fw-bold">{usuario.nome}</td>
                   <td>{usuario.email}</td>
-                  <td>{rotuloRole(usuario.role)}</td>
+                  <td>
+                    {rotuloRole(usuario.role)}
+                    {setores?.some((s) => s.gerente_id === usuario.id) && (
+                      <span className="badge text-bg-primary ms-1">Gestor</span>
+                    )}
+                  </td>
                   <td>
                     <small>{nomeUnidade(usuario.unidade_id)} / {nomeSetor(usuario.setor_id)}</small>
                   </td>
