@@ -28,7 +28,7 @@
   background: var(--bg);
 }
 
-@media (prefers-color-scheme: dark) {
+@media (prefers-color-scheme: light) {
   :root {
     --text: #cbd5e1;
     --text-h: #f8fafc;

@@ -22,7 +22,7 @@ const rotuloAprovacao = {
 
 export const ChamadosTecnico = () => {
   const { usuario } = useAuth();
-  const podeGerenciar = usuario?.role === 'TECNICO' || usuario?.role === 'ADMIN';
+  const podeGerenciar = usuario?.role === 'TECNICO';
   const [busca, setBusca] = useState('');
   const [salvandoIds, setSalvandoIds] = useState([]);
   const [erroAcao, setErroAcao] = useState('');
@@ -124,7 +124,9 @@ export const ChamadosTecnico = () => {
           <div>
             <span className="page-title-pill">Kanban de chamados</span>
             <p className="text-muted mt-2 mb-0">
-              {podeGerenciar ? 'Arraste cards ou altere o status para acompanhar o atendimento.' : 'Visualização geral dos chamados.'}
+              {podeGerenciar
+                ? 'Arraste cards ou altere o status para acompanhar o atendimento.'
+                : 'Visualização geral dos chamados. Somente técnicos podem movimentar o kanban.'}
             </p>
           </div>
           <input
