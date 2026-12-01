@@ -1,8 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { SidebarLayout } from './SidebarLayout';
 import { DetalhesChamado } from '../components/DetalhesChamado';
 import { useAuth } from '../context/auth-context';
-import { useRequisicao, extrairErro } from '../hooks/useRequisicao';
+import { useRequisicao } from '../hooks/useRequisicao';
 import { chamadoService } from '../services/chamadoService';
 import {
   STATUS_LABEL,
@@ -11,6 +12,9 @@ import {
   PRIORIDADE_LABEL,
   PRIORIDADE_COR,
   PRIORIDADE_PESO,
+  NIVEL_LABEL,
+  NIVEL_COR,
+  NIVEL_DESCRICAO,
   formatarData,
 } from '../constants/labels';
 
@@ -23,8 +27,6 @@ export const GestorHome = () => {
   const { usuario } = useAuth();
   const [busca, setBusca] = useState('');
   const [chamadoDetalhe, setChamadoDetalhe] = useState(null);
-  const [erroAcao, setErroAcao] = useState('');
-  const [salvandoIds, setSalvandoIds] = useState([]);
 
   const setoresIds = useMemo(
     () => new Set((usuario?.setores_gerenciados || []).map((setor) => setor.id)),
@@ -76,20 +78,6 @@ export const GestorHome = () => {
     [chamados],
   );
 
-  const alterarStatus = async (chamado, novoStatus) => {
-    if (!chamado || chamado.status === novoStatus) return;
-    setErroAcao('');
-    setSalvandoIds((anteriores) => [...anteriores, chamado.id]);
-    try {
-      await chamadoService.atualizar(chamado.id, { status: novoStatus });
-      await recarregar();
-    } catch (falha) {
-      setErroAcao(extrairErro(falha));
-    } finally {
-      setSalvandoIds((anteriores) => anteriores.filter((id) => id !== chamado.id));
-    }
-  };
-
   const pendentes = chamados.filter(
     (chamado) => chamado.requer_aprovacao_hardware && !chamado.aprovacao_hardware,
   );
@@ -104,10 +92,13 @@ export const GestorHome = () => {
               Setores: {(usuario?.setores_gerenciados || []).map((s) => s.nome).join(', ') || '—'}
             </p>
           </div>
-          <div className="d-flex gap-2">
+          <div className="d-flex gap-2 flex-wrap">
             <span className="badge text-bg-warning align-self-center">
               {pendentes.length} aprovação(ões) pendente(s)
             </span>
+            <Link to="/home" className="btn btn-secondary btn-sm align-self-center">
+              <i className="bi bi-plus-circle me-1"></i>Abrir chamado
+            </Link>
             <input
               type="search"
               className="form-control"
@@ -138,8 +129,8 @@ export const GestorHome = () => {
           ))}
         </div>
 
-        {(erro || erroAcao) && (
-          <div className="alert alert-warning py-2">Erro ao carregar chamados: {erro || erroAcao}</div>
+        {erro && (
+          <div className="alert alert-warning py-2">Erro ao carregar chamados: {erro}</div>
         )}
 
         {carregando && <p className="text-muted">Carregando chamados do setor...</p>}
@@ -163,7 +154,17 @@ export const GestorHome = () => {
                           <div className="card-body p-3">
                             <div className="d-flex justify-content-between gap-2 mb-2">
                               <strong className="small">#{chamado.id} {chamado.titulo}</strong>
-                              <span className={`badge ${PRIORIDADE_COR[chamado.prioridade]}`}>{PRIORIDADE_LABEL[chamado.prioridade]}</span>
+                              <div className="d-flex gap-1">
+                                {chamado.nivel && (
+                                  <span
+                                    className={`badge ${NIVEL_COR[chamado.nivel] || 'text-bg-secondary'}`}
+                                    title={chamado.nivel_justificativa || NIVEL_DESCRICAO[chamado.nivel]}
+                                  >
+                                    {NIVEL_LABEL[chamado.nivel] || chamado.nivel}
+                                  </span>
+                                )}
+                                <span className={`badge ${PRIORIDADE_COR[chamado.prioridade]}`}>{PRIORIDADE_LABEL[chamado.prioridade]}</span>
+                              </div>
                             </div>
                             <div className="small text-muted mb-2">
                               <div>{chamado.cliente_nome}</div>
@@ -177,17 +178,10 @@ export const GestorHome = () => {
                                 </span>
                               )}
                             </div>
-                            <div className="d-flex gap-2">
-                              <select
-                                className="form-select form-select-sm"
-                                value={chamado.status}
-                                disabled={salvandoIds.includes(chamado.id)}
-                                onChange={(e) => alterarStatus(chamado, e.target.value)}
-                              >
-                                {STATUS_OPCOES.map((opcao) => (
-                                  <option key={opcao} value={opcao}>{STATUS_LABEL[opcao]}</option>
-                                ))}
-                              </select>
+                            <div className="d-flex gap-2 align-items-center">
+                              <span className={`badge ${STATUS_COR[chamado.status]}`}>
+                                {STATUS_LABEL[chamado.status] || chamado.status}
+                              </span>
                               <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => setChamadoDetalhe(chamado)}>
                                 Abrir
                               </button>

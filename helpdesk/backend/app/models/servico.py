@@ -29,3 +29,11 @@ class Servico(Base):
     tecnicos_habilitados = relationship(
         "TecnicoServico", back_populates="servico", cascade="all, delete-orphan"
     )
+    subservicos = relationship(
+        "Subservico", back_populates="servico", cascade="all, delete-orphan"
+    )
+
+    @property
+    def tecnicos_ids(self) -> list[int]:
+        """Ids dos técnicos habilitados, exposto no ServicoResponse."""
+        return [vinculo.user_id for vinculo in self.tecnicos_habilitados]

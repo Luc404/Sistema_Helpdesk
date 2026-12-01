@@ -8,15 +8,15 @@
 // e a área onde o conteúdo da página aparece.
 //
 // O menu muda conforme o perfil:
-//   - USUARIO: "Meus chamados" e "Novo chamado";
-//   - TECNICO: "Home", "Chamados Técnico" e "Serviços";
-//   - ADMIN: "Painel" (tempo real), "Unidades" e "Setores".
+//   - USUARIO: "Home" e "Meus chamados";
+//   - TECNICO: "Home" e "Kanban";
+//   - ADMIN: "Painel", "Kanban", "Unidades", "Setores", "Serviços" e "Usuários";
+//   - Gestor: ganha também "Painel gestor".
 
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useEffect, useState } from 'react';
 import { rotuloPerfil, useAuth } from '../context/auth-context';
 import logoImg from '../assets/logo.png';
-import helpdeskImg from '../assets/helpdesk.png';
 import { ChatIA } from '../components/ChatIA';
 import { EVENTO_ABRIR_CHAT } from '../services/chatIA';
 
@@ -142,8 +142,18 @@ export const SidebarLayout = ({ children }) => {
                 </Link>
               </li>
               <li className="nav-item mb-2">
+                <Link to="/servicos" className={`nav-link ${location.pathname === '/servicos' ? 'active bg-dark' : 'text-white'}`}>
+                  <i className="bi bi-tools me-2 fs-5"></i> Serviços
+                </Link>
+              </li>
+              <li className="nav-item mb-2">
                 <Link to="/usuarios" className={`nav-link ${location.pathname === '/usuarios' ? 'active bg-dark' : 'text-white'}`}>
                   <i className="bi bi-people me-2 fs-5"></i> Usuários
+                </Link>
+              </li>
+              <li className="nav-item mb-2">
+                <Link to="/equipe" className={`nav-link ${location.pathname === '/equipe' ? 'active bg-dark' : 'text-white'}`}>
+                  <i className="bi bi-person-badge me-2 fs-5"></i> Equipe
                 </Link>
               </li>
             </>
@@ -171,11 +181,6 @@ export const SidebarLayout = ({ children }) => {
                   <i className="bi bi-briefcase me-2 fs-5"></i> Painel gestor
                 </Link>
               </li>
-              <li className="nav-item mb-2">
-                <Link to="/servicos" className={`nav-link ${location.pathname === '/servicos' ? 'active bg-dark' : 'text-white'}`}>
-                  <i className="bi bi-tools me-2 fs-5"></i> Serviços
-                </Link>
-              </li>
             </>
           )}
 
@@ -191,11 +196,6 @@ export const SidebarLayout = ({ children }) => {
                   <i className="bi bi-headset me-2 fs-5"></i> Meus chamados
                 </Link>
               </li>
-              <li className="nav-item mb-2">
-                <Link to="/criar-chamado" className={`nav-link ${location.pathname === '/criar-chamado' ? 'active bg-dark' : 'text-white'}`}>
-                  <i className="bi bi-plus-square me-2 fs-5"></i> Novo chamado
-                </Link>
-              </li>
             </>
           )}
 
@@ -209,25 +209,21 @@ export const SidebarLayout = ({ children }) => {
               <i className="bi bi-chat-dots me-2 fs-5"></i> Conversas
             </Link>
           </li>
-        </ul>
 
-        {/* Imagem ilustrativa na sidebar */}
-        <button
-          type="button"
-          className="btn btn-link d-block mx-auto my-3 p-0 border-0 text-white text-decoration-none"
-          onClick={() => {
-            setChatTicketId(null);
-            setChatAberto((valor) => !valor);
-          }}
-          aria-label={chatAberto ? 'Fechar assistente virtual' : 'Abrir assistente virtual'}
-          title="Abrir assistente virtual"
-        >
-          <img src={helpdeskImg} alt="Help Desk Support" className="img-fluid" style={{ maxHeight: '90px' }} />
-          <small className="d-block">
-            <i className="bi bi-chat-dots me-1"></i>
-            Assistente IA
-          </small>
-        </button>
+          <li className="nav-item mb-2">
+            <button
+              type="button"
+              className={`nav-link w-100 text-start border-0 ${chatAberto ? 'active bg-dark text-white' : 'text-white bg-transparent'}`}
+              onClick={() => {
+                setChatTicketId(null);
+                setChatAberto((valor) => !valor);
+              }}
+              aria-label={chatAberto ? 'Fechar Central de dúvidas' : 'Abrir Central de dúvidas'}
+            >
+              <i className="bi bi-robot me-2 fs-5"></i> Central de dúvidas
+            </button>
+          </li>
+        </ul>
 
         {/* Link: Sobre */}
         <div className="mt-auto border-top pt-2">

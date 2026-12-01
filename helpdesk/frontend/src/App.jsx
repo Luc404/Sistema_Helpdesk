@@ -25,11 +25,12 @@ import EsqueceuSenha from './pages/EsqueceuSenha';
 import RedefinirSenha from './pages/RedefinirSenha';
 import { Home } from './pages/Home';
 import { MeusChamadosUsuario } from './pages/MeusChamdadosUsuario';
-import { CriarChamado } from './pages/CriarChamado';
+
 import { ChamadosTecnico } from './pages/ChamadosTecnico';
-import { ServicosTecnico } from './pages/ServicosTecnico';
+import { ServicosAdmin } from './pages/ServicosAdmin';
 import { SetoresAdmin } from './pages/SetoresAdmin';
 import { UsuariosAdmin } from './pages/UsuariosAdmin';
+import { EquipeAdmin } from './pages/EquipeAdmin';
 import { UnidadesAdmin } from './pages/UnidadesAdmin';
 import { AdminHome } from './pages/AdminHome';
 import { GestorHome } from './pages/GestorHome';
@@ -139,7 +140,7 @@ export default function App() {
 
           <Route path="/meus-chamados" element={<RotaProtegida><MeusChamadosUsuario /></RotaProtegida>} />
 
-          <Route path="/criar-chamado" element={<RotaProtegida><CriarChamado /></RotaProtegida>} />
+          <Route path="/criar-chamado" element={<Navigate to="/home" replace />} />
 
           <Route
             path="/chamados"
@@ -153,8 +154,8 @@ export default function App() {
           <Route
             path="/servicos"
             element={
-              <RotaProtegida somenteGestor>
-                <ServicosTecnico />
+              <RotaProtegida perfis={['ADMIN']}>
+                <ServicosAdmin />
               </RotaProtegida>
             }
           />
@@ -170,6 +171,7 @@ export default function App() {
 
           <Route path="/setores" element={<RotaProtegida perfis={['ADMIN']}><SetoresAdmin /></RotaProtegida>} />
           <Route path="/usuarios" element={<RotaProtegida perfis={['ADMIN']}><UsuariosAdmin /></RotaProtegida>} />
+          <Route path="/equipe" element={<RotaProtegida perfis={['ADMIN']}><EquipeAdmin /></RotaProtegida>} />
           <Route path="/unidades" element={<RotaProtegida perfis={['ADMIN']}><UnidadesAdmin /></RotaProtegida>} />
           <Route path="/admin" element={<RotaProtegida perfis={['ADMIN']}><AdminHome /></RotaProtegida>} />
 

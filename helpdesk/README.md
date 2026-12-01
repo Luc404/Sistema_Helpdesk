@@ -48,7 +48,7 @@ O sistema tem três perfis:
 | Perfil | Foco |
 |---|---|
 | `USUARIO` | Abrir chamados, acompanhar os próprios pedidos e cópias |
-| `TECNICO` | Atender a fila, atualizar status e gerenciar serviços |
+| `TECNICO` | Atender a fila e atualizar status |
 | `ADMIN` | Acompanhar a operação, unidades, setores e usuários |
 
 ## Problemáticas
@@ -181,7 +181,6 @@ recebam novas colunas sem perder dados.
 - Visualização de todos os chamados.
 - Fila ordenada por prioridade.
 - Atualização de status e responsável.
-- Gestão do catálogo de serviços.
 - Leitura da auditoria da prioridade.
 - Uso do assistente virtual.
 
@@ -191,6 +190,7 @@ recebam novas colunas sem perder dados.
 - Gestão de unidades.
 - Gestão de setores.
 - Gestão de usuários e convites.
+- Gestão do catálogo de serviços.
 - Visão global dos chamados.
 - Uso do assistente virtual.
 
@@ -223,7 +223,8 @@ USUÁRIO
   └─ pode perguntar ao assistente sobre o chamado
 ```
 
-Status disponíveis: `ABERTO`, `EM_ANDAMENTO`, `CONCLUIDO` e `CANCELADO`.
+Status disponíveis: `ABERTO`, `EM_ANDAMENTO` (exibido como "Aguardando validação"),
+`CONCLUIDO` e `CANCELADO`.
 
 Prioridades disponíveis: `BAIXA`, `MEDIA` e `ALTA`.
 
@@ -497,7 +498,7 @@ no frontend.
 | `PUT` | `/tickets/{id}` | Atualiza status/técnico |
 | `DELETE` | `/tickets/{id}` | Remove chamado permitido |
 | `GET` | `/tickets/{id}/copias` | Lista usuários em cópia |
-| `POST` | `/servicos/` | Cria serviço (técnico) |
+| `POST` | `/servicos/` | Cria serviço (admin) |
 | `GET` | `/unidades/` | Lista unidades |
 | `GET` | `/setores/` | Lista setores |
 | `GET` | `/ai/status` | Status da IA |
@@ -517,7 +518,7 @@ O seed cria:
   em boots seguintes;
 - técnicos sem setor são lotados no setor `Suporte de TI`.
 
-O catálogo de serviços começa vazio e pode ser cadastrado pelo técnico.
+O catálogo de serviços começa vazio e é cadastrado pelo admin.
 
 Configure `ADMIN_EMAIL`, `ADMIN_PASSWORD` e `SECRET_KEY` no `backend/.env`.
 Mantenha `MASTER_KEY=` vazia: o login por chave mestre fica desativado nesse

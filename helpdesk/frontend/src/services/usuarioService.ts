@@ -69,6 +69,11 @@ export const usuarioService = {
         return response.data;
     },
 
+    async equipe(): Promise<Array<Record<string, unknown>>> {
+        const response = await api.get<Array<Record<string, unknown>>>('/users/equipe');
+        return response.data;
+    },
+
     // DELETE /users/{id} — exige perfil ADMIN.
     async remover(id: number): Promise<void> {
         await api.delete(`/users/${id}`);

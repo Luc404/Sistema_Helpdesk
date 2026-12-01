@@ -57,7 +57,7 @@ export const AdminHome = () => {
   const blocos = [
     { rotulo: 'Total', total: contadores.total, status: null },
     { rotulo: 'Abertos', total: contadores.pendentes, status: 'ABERTO' },
-    { rotulo: 'Em andamento', total: contadores.emAndamento, status: 'EM_ANDAMENTO' },
+    { rotulo: 'Aguardando validação', total: contadores.emAndamento, status: 'EM_ANDAMENTO' },
     { rotulo: 'Concluídos', total: contadores.concluidos, status: 'CONCLUIDO' },
   ];
 

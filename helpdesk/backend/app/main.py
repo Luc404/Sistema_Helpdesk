@@ -31,6 +31,7 @@ from app.database import engine, Base, SessionLocal
 # antes de executar o create_all abaixo.
 from app.models import (
     servico,
+    subservico,
     unidade,
     setor,
     ticket_copia,
@@ -49,6 +50,7 @@ from app.models import (
 from app.routers.user_router import router as user_router
 from app.routers.auth_router import router as auth_router
 from app.routers.servico_router import router as servico_router
+from app.routers.subservico_router import router as subservico_router
 from app.routers.unidade_router import router as unidade_router
 from app.routers.setor_router import router as setor_router
 from app.routers.ticket_router import router as ticket_router
@@ -251,6 +253,58 @@ def garantir_colunas_prioridade_ia(db_engine) -> None:
             conexao.execute(text(f"ALTER TABLE tickets ADD COLUMN {nome} {tipo}"))
 
 
+def garantir_colunas_nivel_chamados(db_engine) -> None:
+    """Adiciona as colunas do nível N1/N2/N3 à tabela tickets.
+
+    Mesmo padrão das demais migrações leves: idempotente, com IF NOT EXISTS
+    no PostgreSQL e checagem pelo inspector no SQLite.
+    """
+    inspetor = inspect(db_engine)
+
+    if "tickets" not in inspetor.get_table_names():
+        return
+
+    colunas = {coluna["name"] for coluna in inspetor.get_columns("tickets")}
+
+    if db_engine.dialect.name == "postgresql":
+        definicoes = {
+            "nivel": "VARCHAR(2)",
+            "nivel_confianca": "DOUBLE PRECISION",
+            "nivel_justificativa": "TEXT",
+            "nivel_origem": "VARCHAR(20)",
+            "nivel_classificado_em": "TIMESTAMPTZ",
+            "resolvido_pela_ia": "BOOLEAN DEFAULT FALSE",
+        }
+
+        with db_engine.begin() as conexao:
+            for nome, tipo in definicoes.items():
+                conexao.execute(
+                    text(f"ALTER TABLE tickets ADD COLUMN IF NOT EXISTS {nome} {tipo}")
+                )
+
+        return
+
+    definicoes_sqlite = {
+        "nivel": "VARCHAR(2)",
+        "nivel_confianca": "REAL",
+        "nivel_justificativa": "TEXT",
+        "nivel_origem": "VARCHAR(20)",
+        "nivel_classificado_em": "DATETIME",
+        "resolvido_pela_ia": "BOOLEAN DEFAULT 0",
+    }
+
+    faltantes = {
+        nome: tipo for nome, tipo in definicoes_sqlite.items() if nome not in colunas
+    }
+
+    if not faltantes:
+        return
+
+    with db_engine.begin() as conexao:
+        for nome, tipo in faltantes.items():
+            conexao.execute(text(f"ALTER TABLE tickets ADD COLUMN {nome} {tipo}"))
+
+
 def garantir_coluna_gerente_setor(db_engine) -> None:
     inspetor = inspect(db_engine)
 
@@ -340,6 +394,101 @@ def garantir_colunas_fluxo_chamados(db_engine) -> None:
             conexao.execute(text(f"ALTER TABLE tickets ADD COLUMN {nome} {tipo}"))
 
 
+def garantir_colunas_avaliacao_chamados(db_engine) -> None:
+    """Adiciona as colunas de avaliação do atendimento à tabela tickets.
+
+    Mesmo padrão das demais migrações leves: idempotente, com IF NOT EXISTS
+    no PostgreSQL e checagem pelo inspector no SQLite.
+    """
+    inspetor = inspect(db_engine)
+
+    if "tickets" not in inspetor.get_table_names():
+        return
+
+    colunas = {coluna["name"] for coluna in inspetor.get_columns("tickets")}
+
+    if db_engine.dialect.name == "postgresql":
+        definicoes = {
+            "avaliacao_nota": "INTEGER",
+            "avaliacao_comentario": "TEXT",
+            "avaliacao_em": "TIMESTAMPTZ",
+        }
+
+        with db_engine.begin() as conexao:
+            for nome, tipo in definicoes.items():
+                conexao.execute(
+                    text(f"ALTER TABLE tickets ADD COLUMN IF NOT EXISTS {nome} {tipo}")
+                )
+
+        return
+
+    definicoes_sqlite = {
+        "avaliacao_nota": "INTEGER",
+        "avaliacao_comentario": "TEXT",
+        "avaliacao_em": "DATETIME",
+    }
+
+    faltantes = {
+        nome: tipo for nome, tipo in definicoes_sqlite.items() if nome not in colunas
+    }
+
+    if not faltantes:
+        return
+
+    with db_engine.begin() as conexao:
+        for nome, tipo in faltantes.items():
+            conexao.execute(text(f"ALTER TABLE tickets ADD COLUMN {nome} {tipo}"))
+
+
+
+
+def garantir_coluna_subservico_tickets(db_engine) -> None:
+    """Adiciona tickets.subservico_id quando o banco já existe sem ela."""
+    inspetor = inspect(db_engine)
+    if "tickets" not in inspetor.get_table_names():
+        return
+
+    colunas = {coluna["name"] for coluna in inspetor.get_columns("tickets")}
+    if "subservico_id" in colunas:
+        return
+
+    if db_engine.dialect.name == "postgresql":
+        ddl = (
+            "ALTER TABLE tickets ADD COLUMN IF NOT EXISTS "
+            "subservico_id INTEGER REFERENCES subservicos(id)"
+        )
+    else:
+        ddl = "ALTER TABLE tickets ADD COLUMN subservico_id INTEGER REFERENCES subservicos(id)"
+
+    with db_engine.begin() as conexao:
+        conexao.execute(text(ddl))
+def migrar_conclusoes_pendentes(db_engine) -> None:
+    """Coloca chamados concluídos sem validação em "Aguardando validação".
+
+    Antes desta versão, o técnico podia marcar um chamado como CONCLUIDO sem
+    que o solicitante confirmasse. Agora CONCLUIDO só existe após a validação,
+    então os registros antigos pendentes voltam para EM_ANDAMENTO.
+    """
+    inspetor = inspect(db_engine)
+
+    if "tickets" not in inspetor.get_table_names():
+        return
+
+    if db_engine.dialect.name == "postgresql":
+        condicao = "(resolucao_validada IS NULL OR resolucao_validada = FALSE)"
+    else:
+        condicao = "(resolucao_validada IS NULL OR resolucao_validada = 0)"
+
+    with db_engine.begin() as conexao:
+        conexao.execute(
+            text(
+                "UPDATE tickets SET status = 'EM_ANDAMENTO' "
+                "WHERE status = 'CONCLUIDO' "
+                f"AND {condicao}"
+            )
+        )
+
+
 def garantir_role_admin(db_engine) -> None:
     """Adiciona o valor 'ADMIN' ao enum user_role do PostgreSQL.
 
@@ -376,9 +525,13 @@ async def lifespan(app: FastAPI):
     garantir_indice_unico_tecnico_servicos(engine)
     garantir_indice_unico_ticket_copias(engine)
     garantir_colunas_prioridade_ia(engine)
+    garantir_colunas_nivel_chamados(engine)
     garantir_coluna_gerente_setor(engine)
     garantir_coluna_setor_servicos(engine)
     garantir_colunas_fluxo_chamados(engine)
+    garantir_colunas_avaliacao_chamados(engine)
+    garantir_coluna_subservico_tickets(engine)
+    migrar_conclusoes_pendentes(engine)
     garantir_role_admin(engine)
 
     # Popula os dados iniciais (unidade "Matriz", serviços padrão).
@@ -429,6 +582,7 @@ async def verificar_master_key(request: Request, call_next):
 app.include_router(user_router)
 app.include_router(auth_router)
 app.include_router(servico_router)
+app.include_router(subservico_router)
 app.include_router(unidade_router)
 app.include_router(setor_router)
 app.include_router(ticket_router)

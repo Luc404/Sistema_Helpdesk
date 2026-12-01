@@ -50,7 +50,6 @@ export const GerenciarUsuarios = () => {
   const nomeUnidade = (id) => unidades?.find((item) => item.id === id)?.nome || '—';
   const nomeSetor = (id) => setores?.find((item) => item.id === id)?.nome || '—';
   const rotuloRole = (valor) => ROLES.find((item) => item.valor === valor)?.rotulo || valor;
-  const gestorDoSetor = (setorId) => setores?.find((s) => s.id === Number(setorId))?.gerente_id;
 
   const handleChange = (e) => {
     const { name, value } = e.target;

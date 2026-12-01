@@ -1,5 +1,5 @@
 import { api } from './api';
-import type { Chamado } from './chamadoService';
+import type { Chamado, NivelChamado } from './chamadoService';
 
 export type AutorMensagem =
     | 'USUARIO'
@@ -31,10 +31,32 @@ export const ticketFluxoService = {
         return response.data;
     },
 
+    async atualizarNivel(ticketId: number, nivel: NivelChamado): Promise<Chamado> {
+        const response = await api.put<Chamado>(`/tickets/${ticketId}/nivel`, { nivel });
+        return response.data;
+    },
+
+    async concluirChamado(ticketId: number): Promise<Chamado> {
+        const response = await api.post<Chamado>(`/tickets/${ticketId}/concluir`);
+        return response.data;
+    },
+
     async validarResolucao(ticketId: number, validado = true, feedback?: string): Promise<Chamado> {
         const response = await api.post<Chamado>(`/tickets/${ticketId}/validar-resolucao`, {
             validado,
             feedback: feedback?.trim() || undefined,
+        });
+        return response.data;
+    },
+
+    async avaliarTecnico(
+        ticketId: number,
+        nota: number,
+        comentario?: string,
+    ): Promise<Chamado> {
+        const response = await api.post<Chamado>(`/tickets/${ticketId}/avaliar`, {
+            nota,
+            comentario: comentario?.trim() || undefined,
         });
         return response.data;
     },

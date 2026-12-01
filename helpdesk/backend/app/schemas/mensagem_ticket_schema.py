@@ -45,3 +45,18 @@ class ValidacaoResolucaoCreate(BaseModel):
             return None
         feedback = valor.strip()
         return feedback or None
+
+
+class AvaliacaoTecnicoCreate(BaseModel):
+    """Avaliação (1 a 5 estrelas) do técnico após a conclusão do chamado."""
+
+    nota: int = Field(ge=1, le=5)
+    comentario: str | None = Field(default=None, max_length=2000)
+
+    @field_validator("comentario")
+    @classmethod
+    def normalizar_comentario(cls, valor: str | None) -> str | None:
+        if valor is None:
+            return None
+        comentario = valor.strip()
+        return comentario or None
