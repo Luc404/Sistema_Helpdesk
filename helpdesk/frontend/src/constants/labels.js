@@ -9,13 +9,13 @@
 // Chave = valor do StatusEnum no banco; valor = texto exibido na tela.
 export const STATUS_LABEL = {
   ABERTO: 'Aberto',
-  EM_ANDAMENTO: 'Em andamento',
+  EM_ANDAMENTO: 'Aguardando validação',
   CONCLUIDO: 'Concluído',
   CANCELADO: 'Cancelado',
 };
 
 // Ordem em que os status aparecem nos <select> e na tabela
-// (segue a ordem natural do atendimento: aberto -> em andamento -> concluído).
+// (segue a ordem natural do atendimento: aberto -> aguardando validação -> concluído).
 export const STATUS_OPCOES = ['ABERTO', 'EM_ANDAMENTO', 'CONCLUIDO', 'CANCELADO'];
 
 // Rótulos amigáveis para a prioridade de um chamado
@@ -42,12 +42,34 @@ export const PRIORIDADE_PESO = {
   BAIXA: 1,
 };
 
+// Rótulos do nível de atendimento (N1/N2/N3) definido pela IA.
+export const NIVEL_LABEL = {
+  N1: 'N1',
+  N2: 'N2',
+  N3: 'N3',
+};
+
+export const NIVEL_DESCRICAO = {
+  N1: 'Resolução automática',
+  N2: 'Atendimento técnico',
+  N3: 'Acesso especializado',
+};
+
+export const NIVEL_OPCOES = ['N1', 'N2', 'N3'];
+
+// Cores do badge de nível (classes do Bootstrap).
+export const NIVEL_COR = {
+  N1: 'text-bg-success',
+  N2: 'text-bg-warning',
+  N3: 'text-bg-danger',
+};
+
 // Cores do badge de status, para diferenciar de relance na tabela
 // São classes do Bootstrap: fundo na cor, texto branco.
 export const STATUS_COR = {
   ABERTO: 'text-bg-warning',       // Amarelo: aguardando atendimento
-  EM_ANDAMENTO: 'text-bg-info',    // Azul: técnico trabalhando
-  CONCLUIDO: 'text-bg-success',    // Verde: finalizado com sucesso
+  EM_ANDAMENTO: 'text-bg-info',    // Azul: técnico concluiu, aguardando o usuário
+  CONCLUIDO: 'text-bg-success',    // Verde: validação feita, finalizado
   CANCELADO: 'text-bg-secondary',  // Cinza: encerrado sem solução
 };
 

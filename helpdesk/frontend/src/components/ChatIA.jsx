@@ -12,7 +12,7 @@ import { extrairErro } from '../hooks/useRequisicao';
 const MENSAGEM_INICIAL = {
   papel: 'assistant',
   conteudo:
-    'Olá! Sou a Duda, assistente do HelpDesk. Posso conversar sobre chamados, status, prioridade, unidades, setores, técnicos, senha e também sobre o chat "Conversas". Pergunte o que você precisar.',
+    'Olá! Sou a Duda, da Central de dúvidas. Posso ajudar com chamados, status, prioridade, unidades, setores, técnicos, senha e conversas. Pergunte o que você precisar.',
   sugestoes: [
     'Como abro um chamado?',
     'Meu chamado está parado, e agora?',
@@ -200,11 +200,11 @@ export const ChatIA = ({
           className="card shadow-lg mb-2 border-0 overflow-hidden"
           style={{ width: '390px', maxWidth: 'calc(100vw - 2rem)' }}
           role="dialog"
-          aria-label="Assistente virtual"
+          aria-label="Central de dúvidas"
         >
           <div
             className="d-flex justify-content-between align-items-center gap-2 py-2 px-3 text-white"
-            style={{ background: 'linear-gradient(120deg, #6c757d, #343a40)' }}
+            style={{ background: 'linear-gradient(120deg, #1e3a8a, #172554)' }}
           >
             <span className="fw-bold d-flex align-items-center gap-2">
               <span
@@ -214,9 +214,9 @@ export const ChatIA = ({
                 <i className="bi bi-robot"></i>
               </span>
               <span>
-                Assistente IA
+                Central de dúvidas
                 <small className="d-block fw-normal" style={{ fontSize: '0.68rem', opacity: 0.85 }}>
-                  HelpDesk The Robbins
+                  Central de dúvidas
                 </small>
               </span>
             </span>

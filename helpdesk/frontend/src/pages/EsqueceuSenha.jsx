@@ -134,7 +134,7 @@ export default function EsqueceuSenha() {
 
 const styles = {
   painel: {
-    background: 'linear-gradient(160deg, #6c757d 0%, #495057 55%, #343a40 100%)',
+    background: 'linear-gradient(160deg, #1e3a8a 0%, #1d4ed8 55%, #172554 100%)',
   },
   areaFormulario: {
     background: 'linear-gradient(180deg, #ffffff 0%, #f4f4f9 100%)',
@@ -170,7 +170,7 @@ const styles = {
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: '#e9ecef',
-    color: '#6c757d',
+    color: '#1e3a8a',
     fontSize: '1.8rem',
   },
   botao: { letterSpacing: '0.06em' },

@@ -12,7 +12,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth, rotaInicial } from '../context/auth-context';
 
-import logo from '../assets/logo.png';
+import logo from '../assets/novaLogo.png';
 import illustration from '../assets/modeloFS.png';
 
 // Página de login do sistema

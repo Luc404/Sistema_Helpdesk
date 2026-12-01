@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.dependencies import get_current_user, require_roles
 from app.models.servico import Servico
+from app.models.subservico import Subservico
 from app.models.ticket import StatusEnum
 from app.models.unidade import Unidade
 from app.models.user import User, RoleEnum
@@ -58,10 +59,12 @@ async def create_ticket(data: TicketCreate, db: Session = Depends(get_db),
 
     O que acontece por dentro:
       1. Confere se o serviço e a unidade existem.
-      2. ai_service.classificar_prioridade define prioridade, confiança e
-         justificativa a partir do conteúdo do chamado.
+      2. ai_service.classificar_prioridade define prioridade, nível N1/N2/N3,
+         confiança e justificativa a partir do conteúdo do chamado.
       3. ticket_service.create_ticket monta o Ticket e seleciona o técnico
          mais apto com base nos serviços atribuídos pelo gestor.
+      4. Se o nível for N1 e a IA tiver confiança suficiente, o chamado é
+         respondido e concluído automaticamente, aguardando validação.
 
     Respostas:
       201 → ticket criado.
@@ -72,6 +75,13 @@ async def create_ticket(data: TicketCreate, db: Session = Depends(get_db),
     servico = db.query(Servico).filter(Servico.id == data.servico_id).first()
     if not servico:
         raise HTTPException(status_code=404, detail="Serviço não encontrado")
+
+    if data.subservico_id is not None:
+        subservico = db.query(Subservico).filter(Subservico.id == data.subservico_id).first()
+        if not subservico:
+            raise HTTPException(status_code=404, detail="Subserviço não encontrado")
+        if subservico.servico_id != servico.id:
+            raise HTTPException(status_code=400, detail="Subserviço não pertence ao serviço")
 
     unidade = db.query(Unidade).filter(Unidade.id == data.unidade_id).first()
     if not unidade:
@@ -87,7 +97,32 @@ async def create_ticket(data: TicketCreate, db: Session = Depends(get_db),
 
     ticket = ticket_service.create_ticket(db, data, current_user, classificacao)
 
-    if data.tipo_problema == "duvida":
+    resolvido_automaticamente = False
+    tentou_auto_resolver = False
+
+    # N1 = solicitação padronizada que a IA consegue responder. A conclusão
+    # só acontece com confiança suficiente e resposta confiável da base.
+    pode_auto_resolver = (
+        classificacao.nivel == ai_service.NIVEL_RESOLUCAO_AUTOMATICA
+        and classificacao.nivel_confianca >= ai_service.CONFIANCA_MINIMA_NIVEL_N1
+    )
+
+    if pode_auto_resolver:
+        tentou_auto_resolver = True
+        try:
+            ticket, resolvido_automaticamente = (
+                await ticket_fluxo_service.registrar_resolucao_ia(
+                    db, ticket, current_user
+                )
+            )
+        except Exception as erro:
+            print(f"[tickets] Falha ao resolver automaticamente o chamado N1: {erro}")
+
+    if (
+        not resolvido_automaticamente
+        and not tentou_auto_resolver
+        and data.tipo_problema == "duvida"
+    ):
         try:
             ticket = await ticket_fluxo_service.registrar_resposta_ia_inicial(
                 db, ticket, current_user

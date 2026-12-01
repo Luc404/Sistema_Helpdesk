@@ -1,23 +1,37 @@
 import { useCallback, useMemo, useState } from 'react';
 import { SidebarLayout } from './SidebarLayout';
-import { useRequisicao } from '../hooks/useRequisicao';
-import { servicoService } from '../services/servicoService';
+import { useAuth } from '../context/auth-context';
+import { useRequisicao, extrairErro } from '../hooks/useRequisicao';
+import { servicoService, subservicoService } from '../services/servicoService';
 import { chamadoService } from '../services/chamadoService';
 import { Modal } from '../components/Modal';
 import { DetalhesChamado } from '../components/DetalhesChamado';
-import { STATUS_LABEL, STATUS_COR, formatarData } from '../constants/labels';
+import { STATUS_LABEL, STATUS_COR, formatarData, TIPOS_PROBLEMA } from '../constants/labels';
 
 export const Home = () => {
+  const { usuario } = useAuth();
   const [busca, setBusca] = useState('');
   const [grupoAberto, setGrupoAberto] = useState(null);
   const [chamadoDetalhe, setChamadoDetalhe] = useState(null);
+  const [servicoSelecionado, setServicoSelecionado] = useState(null);
+  const [subservicos, setSubservicos] = useState([]);
+  const [carregandoSubservicos, setCarregandoSubservicos] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+  const [erroForm, setErroForm] = useState('');
+  const [form, setForm] = useState({
+    subservico_id: '',
+    titulo: '',
+    descricao: '',
+    tipo_problema: 'duvida',
+    requer_aprovacao_hardware: false,
+  });
 
   const carregarServicos = useCallback(() => servicoService.listar(), []);
   const carregarResumo = useCallback(() => chamadoService.resumo(), []);
 
   const { dados: servicos, carregando: carregandoServicos, erro: erroServicos } =
     useRequisicao(carregarServicos);
-  const { dados: resumo, carregando: carregandoResumo, erro: erroResumo } =
+  const { dados: resumo, carregando: carregandoResumo, erro: erroResumo, recarregar: recarregarResumo } =
     useRequisicao(carregarResumo);
 
   const carregarGrupo = useCallback(async () => {
@@ -52,18 +66,78 @@ export const Home = () => {
 
   const servicosFiltrados = useMemo(() => {
     if (!servicos) return [];
-
     const termo = busca.trim().toLowerCase();
-
     if (!termo) return servicos;
-
     return servicos.filter((s) => s.nome.toLowerCase().includes(termo));
   }, [servicos, busca]);
+
+  const abrirFormularioServico = async (servico) => {
+    setErroForm('');
+    setServicoSelecionado(servico);
+    setForm({
+      subservico_id: '',
+      titulo: servico.nome,
+      descricao: '',
+      tipo_problema: 'duvida',
+      requer_aprovacao_hardware: false,
+    });
+    setCarregandoSubservicos(true);
+    try {
+      const itens = await subservicoService.listar(servico.id);
+      setSubservicos(itens);
+    } catch (falha) {
+      setSubservicos([]);
+      setErroForm(extrairErro(falha));
+    } finally {
+      setCarregandoSubservicos(false);
+    }
+  };
+
+  const fecharFormularioServico = () => {
+    if (enviando) return;
+    setServicoSelecionado(null);
+    setSubservicos([]);
+    setErroForm('');
+  };
+
+  const criarChamado = async (evento) => {
+    evento.preventDefault();
+    if (!servicoSelecionado) return;
+    if (!form.titulo.trim() || !form.descricao.trim()) {
+      setErroForm('Preencha título e descrição.');
+      return;
+    }
+    if (!usuario?.unidade_id) {
+      setErroForm('Seu usuário não possui unidade vinculada.');
+      return;
+    }
+
+    setEnviando(true);
+    setErroForm('');
+    try {
+      await chamadoService.criar({
+        titulo: form.titulo.trim(),
+        descricao: form.descricao.trim(),
+        servico_id: servicoSelecionado.id,
+        subservico_id: form.subservico_id ? Number(form.subservico_id) : undefined,
+        unidade_id: usuario.unidade_id,
+        tipo_problema: form.tipo_problema,
+        requer_aprovacao_hardware: form.requer_aprovacao_hardware,
+      });
+      setServicoSelecionado(null);
+      setSubservicos([]);
+      await recarregarResumo();
+    } catch (falha) {
+      setErroForm(extrairErro(falha));
+    } finally {
+      setEnviando(false);
+    }
+  };
 
   const cards = [
     { rotulo: 'todos', chave: 'total', status: null },
     { rotulo: 'Abertos', chave: 'abertos', status: 'ABERTO' },
-    { rotulo: 'Em andamento', chave: 'em_andamento', status: 'EM_ANDAMENTO' },
+    { rotulo: 'Aguardando validação', chave: 'em_andamento', status: 'EM_ANDAMENTO' },
     { rotulo: 'Concluídos', chave: 'concluidos', status: 'CONCLUIDO' },
   ];
 
@@ -136,18 +210,109 @@ export const Home = () => {
       <div className="row g-3">
         {servicosFiltrados.map((servico) => (
           <div key={servico.id} className="col-md-4">
-            <div className="card h-100 border shadow-sm">
-              <div className="card-header bg-white border-bottom-0 pt-3 d-flex align-items-center justify-content-center">
+            <button
+              type="button"
+              className="card h-100 border shadow-sm w-100 text-start p-0"
+              onClick={() => abrirFormularioServico(servico)}
+            >
+              <div className="card-header bg-white border-bottom-0 pt-3 d-flex align-items-center justify-content-center w-100">
                 <i className={`bi ${servico.icone || 'bi-tools'} fs-4 me-2`}></i>
                 <span className="fw-bold">{servico.nome}</span>
               </div>
-              <div className="card-body bg-secondary text-white rounded-bottom">
+              <div className="card-body bg-secondary text-white rounded-bottom w-100">
                 <p className="card-text small mb-0">{servico.descricao}</p>
+                <small className="d-block mt-2 opacity-75">Clique para abrir um chamado</small>
               </div>
-            </div>
+            </button>
           </div>
         ))}
       </div>
+
+      {servicoSelecionado && (
+        <Modal
+          titulo={`Abrir chamado — ${servicoSelecionado.nome}`}
+          onFechar={fecharFormularioServico}
+        >
+          <form onSubmit={criarChamado}>
+            <div className="mb-3">
+              <label className="form-label fw-bold">Subserviço</label>
+              <select
+                className="form-select"
+                value={form.subservico_id}
+                onChange={(e) => setForm((a) => ({ ...a, subservico_id: e.target.value }))}
+                disabled={carregandoSubservicos}
+              >
+                <option value="">
+                  {carregandoSubservicos ? 'Carregando...' : 'Selecione (opcional)'}
+                </option>
+                {subservicos.map((sub) => (
+                  <option key={sub.id} value={sub.id}>{sub.nome}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="mb-3">
+              <label className="form-label fw-bold">Título</label>
+              <input
+                className="form-control"
+                value={form.titulo}
+                onChange={(e) => setForm((a) => ({ ...a, titulo: e.target.value }))}
+                required
+              />
+            </div>
+
+            <div className="mb-3">
+              <label className="form-label fw-bold">Tipo</label>
+              <select
+                className="form-select"
+                value={form.tipo_problema}
+                onChange={(e) => setForm((a) => ({ ...a, tipo_problema: e.target.value }))}
+              >
+                {TIPOS_PROBLEMA.map((tipo) => (
+                  <option key={tipo.valor} value={tipo.valor}>{tipo.rotulo}</option>
+                ))}
+              </select>
+            </div>
+
+            <div className="mb-3">
+              <label className="form-label fw-bold">Descrição</label>
+              <textarea
+                className="form-control"
+                rows={4}
+                value={form.descricao}
+                onChange={(e) => setForm((a) => ({ ...a, descricao: e.target.value }))}
+                required
+              />
+            </div>
+
+            <div className="form-check mb-3">
+              <input
+                id="home-hardware"
+                type="checkbox"
+                className="form-check-input"
+                checked={form.requer_aprovacao_hardware}
+                onChange={(e) =>
+                  setForm((a) => ({ ...a, requer_aprovacao_hardware: e.target.checked }))
+                }
+              />
+              <label className="form-check-label" htmlFor="home-hardware">
+                Envolve troca de hardware
+              </label>
+            </div>
+
+            {erroForm && <div className="alert alert-danger py-2 small">{erroForm}</div>}
+
+            <div className="d-flex justify-content-end gap-2">
+              <button type="button" className="btn btn-outline-secondary" onClick={fecharFormularioServico} disabled={enviando}>
+                Cancelar
+              </button>
+              <button type="submit" className="btn btn-secondary" disabled={enviando}>
+                {enviando ? 'Abrindo...' : 'Abrir chamado'}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
 
       {!chamadoDetalhe && grupoAberto && (
         <Modal titulo={`Chamados — ${grupoAberto.rotulo}`} onFechar={() => setGrupoAberto(null)}>

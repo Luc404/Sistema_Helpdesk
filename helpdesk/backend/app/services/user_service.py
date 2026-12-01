@@ -11,6 +11,7 @@ from app.models.user import User, StatusEnum, RoleEnum
 from app.models.unidade import Unidade
 from app.models.setor import Setor
 from app.models.servico import Servico
+from app.models.ticket import Ticket, StatusEnum as TicketStatusEnum
 from app.models.tecnico_servico import TecnicoServico
 from app.schemas.user_schema import UserCreate, UserUpdate
 from app.security import hash_password, verify_password
@@ -161,6 +162,64 @@ def get_users(db: Session) -> list[User]:
     "usuários em cópia" do formulário de chamado, que precisa de todos.
     """
     return db.query(User).all()
+
+
+def get_equipe_tecnicos(db: Session) -> list[dict]:
+    """Retorna métricas da equipe de técnicos para o painel admin."""
+    tecnicos = (
+        db.query(User)
+        .filter(User.role == RoleEnum.TECNICO)
+        .order_by(User.nome.asc())
+        .all()
+    )
+
+    resultado = []
+    for tecnico in tecnicos:
+        total = db.query(Ticket).filter(Ticket.tecnico_id == tecnico.id).count()
+        concluidos = (
+            db.query(Ticket)
+            .filter(Ticket.tecnico_id == tecnico.id)
+            .filter(Ticket.status == TicketStatusEnum.CONCLUIDO)
+            .count()
+        )
+        em_aberto = total - concluidos
+        avaliacoes = (
+            db.query(Ticket.avaliacao_nota, Ticket.avaliacao_comentario, Ticket.avaliacao_em, Ticket.id, Ticket.titulo)
+            .filter(Ticket.tecnico_id == tecnico.id)
+            .filter(Ticket.avaliacao_nota.isnot(None))
+            .order_by(Ticket.avaliacao_em.desc().nullslast(), Ticket.id.desc())
+            .all()
+        )
+        notas = [a[0] for a in avaliacoes if a[0] is not None]
+        media = round(sum(notas) / len(notas), 1) if notas else None
+        distribuicao = {str(i): sum(1 for n in notas if n == i) for i in range(5, 0, -1)}
+        resultado.append(
+            {
+                "id": tecnico.id,
+                "nome": tecnico.nome,
+                "email": tecnico.email,
+                "area_atuacao": tecnico.area_atuacao,
+                "status": tecnico.status,
+                "servicos_ids": get_servicos_ids(db, tecnico.id),
+                "total_chamados": total,
+                "chamados_concluidos": concluidos,
+                "chamados_pendentes": em_aberto,
+                "media_avaliacao": media,
+                "total_avaliacoes": len(notas),
+                "distribuicao_avaliacoes": distribuicao,
+                "avaliacoes_recentes": [
+                    {
+                        "ticket_id": a[3],
+                        "ticket_titulo": a[4],
+                        "nota": a[0],
+                        "comentario": a[1],
+                        "avaliacao_em": a[2],
+                    }
+                    for a in avaliacoes[:3]
+                ],
+            }
+        )
+    return resultado
 
 
 def update_user(db: Session, user_id: int, user_data: UserUpdate) -> User:

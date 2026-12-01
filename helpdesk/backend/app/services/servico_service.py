@@ -9,9 +9,50 @@ from sqlalchemy.orm import Session
 from fastapi import HTTPException, status
 
 from app.models.servico import Servico
+from app.models.tecnico_servico import TecnicoServico
 from app.models.user import RoleEnum, User
 from app.schemas.servico_schema import ServicoCreate, ServicoUpdate
-from app.services.gestor_service import setores_gerenciados_ids
+
+
+def get_tecnicos_ids(db: Session, servico_id: int) -> list[int]:
+    """Ids dos técnicos habilitados a atender o serviço."""
+    linhas = (
+        db.query(TecnicoServico.user_id)
+        .filter(TecnicoServico.servico_id == servico_id)
+        .all()
+    )
+    return [linha[0] for linha in linhas]
+
+
+def definir_tecnicos_servico(
+    db: Session, servico: Servico, tecnicos_ids: list[int] | None
+) -> None:
+    """Sincroniza os técnicos habilitados para o serviço.
+
+    Lista vazia remove todos os vínculos. Somente usuários com role TÉCNICO
+    podem ser vinculados.
+    """
+    ids = sorted(set(tecnicos_ids or []))
+
+    if ids:
+        encontrados = db.query(User).filter(User.id.in_(ids)).all()
+        encontrados_ids = {user.id for user in encontrados}
+
+        faltando = [i for i in ids if i not in encontrados_ids]
+        if faltando:
+            raise HTTPException(status_code=404, detail="Técnico não encontrado")
+
+        invalidos = [user.id for user in encontrados if user.role != RoleEnum.TECNICO]
+        if invalidos:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Somente técnicos podem ser vinculados a serviços",
+            )
+
+    db.query(TecnicoServico).filter(TecnicoServico.servico_id == servico.id).delete()
+    for user_id in ids:
+        db.add(TecnicoServico(user_id=user_id, servico_id=servico.id))
+    db.flush()
 
 
 def get_servico(db: Session, servico_id: int) -> Servico:
@@ -34,82 +75,53 @@ def get_servicos(db: Session) -> list[Servico]:
     return db.query(Servico).all()
 
 
-def _validar_setor(
-    db: Session, usuario: User, setor_id: int | None, servico: Servico | None = None
-) -> int | None:
-    ids_gerenciados = setores_gerenciados_ids(db, usuario)
-
-    if usuario.role == RoleEnum.ADMIN:
-        return setor_id
-
-    if not ids_gerenciados:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Somente o gestor do setor ou um administrador pode gerenciar serviços",
-        )
-
-    if servico is not None and servico.setor_id not in ids_gerenciados:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Este serviço não pertence a um setor que você gerencia",
-        )
-
-    setor_id = setor_id or ids_gerenciados[0]
-
-    if setor_id not in ids_gerenciados:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Você só pode cadastrar serviços para os setores que gerencia",
-        )
-
-    return setor_id
-
-
-def create_servico(db: Session, data: ServicoCreate, usuario: User) -> Servico:
-    """Cria um novo serviço no setor do gestor (ou no setor escolhido pelo admin)."""
-    setor_id = _validar_setor(db, usuario, data.setor_id)
-
+def create_servico(db: Session, data: ServicoCreate) -> Servico:
+    """Cria um novo serviço (o setor é escolhido pelo admin)."""
     servico = Servico(
         nome=data.nome,
         descricao=data.descricao,
         icone=data.icone,
-        setor_id=setor_id,
+        setor_id=data.setor_id,
     )
     db.add(servico)
+    db.flush()
+
+    if data.tecnicos_ids is not None:
+        definir_tecnicos_servico(db, servico, data.tecnicos_ids)
+
     db.commit()
     db.refresh(servico)
     return servico
 
 
-def update_servico(
-    db: Session, servico_id: int, data: ServicoUpdate, usuario: User
-) -> Servico:
+def update_servico(db: Session, servico_id: int, data: ServicoUpdate) -> Servico:
     """Edita apenas os campos realmente enviados (update parcial)."""
     servico = get_servico(db, servico_id)
+
+    enviados = data.model_dump(exclude_unset=True)
+    tecnicos_ids = enviados.pop("tecnicos_ids", None)
 
     campos_limpaveis = data.campos_limpaveis
     updates = {
         key: value
-        for key, value in data.model_dump(exclude_unset=True).items()
+        for key, value in enviados.items()
         if value is not None or key in campos_limpaveis
     }
 
-    if "setor_id" in updates or usuario.role != RoleEnum.ADMIN:
-        setor_id = updates.get("setor_id", servico.setor_id)
-        updates["setor_id"] = _validar_setor(db, usuario, setor_id, servico)
-
     for key, value in updates.items():
         setattr(servico, key, value)
+
+    if tecnicos_ids is not None:
+        definir_tecnicos_servico(db, servico, tecnicos_ids)
 
     db.commit()
     db.refresh(servico)
     return servico
 
 
-def delete_servico(db: Session, servico_id: int, usuario: User) -> None:
-    """Remove um serviço do banco, respeitando o setor do gestor."""
+def delete_servico(db: Session, servico_id: int) -> None:
+    """Remove um serviço do banco."""
     servico = get_servico(db, servico_id)
-    _validar_setor(db, usuario, servico.setor_id, servico)
 
     db.delete(servico)
     db.commit()

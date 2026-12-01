@@ -41,8 +41,9 @@ classificação foi feita por regras.
 ## Status do chamado
 
 - Aberto: chamado registrado e aguardando atendimento.
-- Em andamento: técnico trabalhando no chamado.
-- Concluído: atendimento finalizado.
+- Aguardando validação: o técnico marcou o chamado como concluído e o
+  solicitante precisa confirmar a resolução.
+- Concluído: o solicitante validou a conclusão; atendimento finalizado.
 - Cancelado: chamado encerrado sem atendimento.
 
 ## Acompanhar meus chamados
@@ -156,11 +157,11 @@ e informe o que aconteceu; o assistente não envia chamados por você.
 ## Meu chamado está parado ou demorando
 
 Abra "Meus chamados" e veja o status. "Aberto" significa que está aguardando
-atendimento; "Em andamento" significa que o técnico já está trabalhando. O
-sistema não define prazo automático de resolução e o assistente não consegue
-mover chamados. Se passou tempo sem mudança, use "Conversas" para alinhar com a
-equipe. Para casos críticos, registre no chamado o impacto real e quantas
-pessoas estão afetadas.
+atendimento; "Aguardando validação" significa que o técnico marcou como
+concluído e espera a sua confirmação. O sistema não define prazo automático de
+resolução e o assistente não consegue mover chamados. Se passou tempo sem
+mudança, use "Conversas" para alinhar com a equipe. Para casos críticos,
+registre no chamado o impacto real e quantas pessoas estão afetadas.
 
 ## A prioridade está errada
 
@@ -172,9 +173,11 @@ solicitação descrevendo o bloqueio, a abrangência e se existe contorno.
 
 ## Quem pode mudar o status
 
-O técnico altera o status na fila "Chamados Técnico" ou nos detalhes do chamado:
-Aberto, Em andamento, Concluído ou Cancelado. Usuário comum não altera status;
-apenas acompanha em "Meus chamados". Essa alteração não muda a prioridade.
+O técnico marca o chamado como concluído nos detalhes do chamado. Ele passa a
+"Aguardando validação" e só vira "Concluído" quando o solicitante confirma a
+resolução (ou volta para "Aberto" se o solicitante recusar). Usuário comum não
+altera o status; apenas acompanha em "Meus chamados". Essa alteração não muda a
+prioridade.
 
 ## Serviço, unidade ou setor não aparece
 

@@ -1,8 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { SidebarLayout } from './SidebarLayout';
 import { DetalhesChamado } from '../components/DetalhesChamado';
-import { useAuth } from '../context/auth-context';
-import { useRequisicao, extrairErro } from '../hooks/useRequisicao';
+import { useRequisicao } from '../hooks/useRequisicao';
 import { chamadoService } from '../services/chamadoService';
 import {
   STATUS_LABEL,
@@ -11,6 +10,9 @@ import {
   PRIORIDADE_LABEL,
   PRIORIDADE_COR,
   PRIORIDADE_PESO,
+  NIVEL_LABEL,
+  NIVEL_COR,
+  NIVEL_DESCRICAO,
   formatarData,
 } from '../constants/labels';
 
@@ -20,13 +22,8 @@ const rotuloAprovacao = {
 };
 
 export const ChamadosTecnico = () => {
-  const { usuario } = useAuth();
-  const podeGerenciar = usuario?.role === 'TECNICO';
   const [busca, setBusca] = useState('');
-  const [salvandoIds, setSalvandoIds] = useState([]);
-  const [erroAcao, setErroAcao] = useState('');
   const [chamadoDetalhe, setChamadoDetalhe] = useState(null);
-  const [arrastandoId, setArrastandoId] = useState(null);
 
   const carregarChamados = useCallback(async () => {
     const resultados = await Promise.all(
@@ -75,31 +72,6 @@ export const ChamadosTecnico = () => {
     [chamados],
   );
 
-  const alterarStatus = async (chamado, novoStatus) => {
-    if (!podeGerenciar || !chamado || chamado.status === novoStatus) return;
-
-    setErroAcao('');
-    setSalvandoIds((anteriores) => [...anteriores, chamado.id]);
-
-    try {
-      await chamadoService.atualizar(chamado.id, { status: novoStatus });
-      await recarregar();
-    } catch (falha) {
-      setErroAcao(extrairErro(falha));
-    } finally {
-      setSalvandoIds((anteriores) => anteriores.filter((id) => id !== chamado.id));
-      setArrastandoId(null);
-    }
-  };
-
-  const aoSoltar = (evento, status) => {
-    evento.preventDefault();
-    if (!podeGerenciar) return;
-    const id = Number(evento.dataTransfer.getData('text/plain') || arrastandoId);
-    const chamado = chamados.find((item) => item.id === id);
-    alterarStatus(chamado, status);
-  };
-
   return (
     <SidebarLayout>
       <div className="page-shell">
@@ -107,9 +79,8 @@ export const ChamadosTecnico = () => {
           <div>
             <span className="page-title-pill">Kanban de chamados</span>
             <p className="text-muted mt-2 mb-0">
-              {podeGerenciar
-                ? 'Arraste cards ou altere o status para acompanhar o atendimento.'
-                : 'Visualização geral dos chamados. Somente técnicos podem movimentar o kanban.'}
+              Visualização dos chamados por status. Para concluir um atendimento,
+              abra o chamado e use o botão &quot;Marcar como concluído&quot;.
             </p>
           </div>
           <input
@@ -126,7 +97,7 @@ export const ChamadosTecnico = () => {
           {[
             { rotulo: 'Total', valor: chamados.length, cor: 'text-primary' },
             { rotulo: 'Abertos', valor: totaisStatus.ABERTO || 0, cor: 'text-warning' },
-            { rotulo: 'Em andamento', valor: totaisStatus.EM_ANDAMENTO || 0, cor: 'text-info' },
+            { rotulo: 'Aguardando validação', valor: totaisStatus.EM_ANDAMENTO || 0, cor: 'text-info' },
             { rotulo: 'Concluídos', valor: totaisStatus.CONCLUIDO || 0, cor: 'text-success' },
           ].map((card) => (
             <div key={card.rotulo} className="col-6 col-xl-3">
@@ -146,18 +117,9 @@ export const ChamadosTecnico = () => {
           <div className="alert alert-danger py-2 small" role="alert">{erro}</div>
         )}
 
-        {erroAcao && (
-          <div className="alert alert-danger py-2 small" role="alert">{erroAcao}</div>
-        )}
-
         <div className="row g-3">
           {STATUS_OPCOES.map((status) => (
-          <div
-            key={status}
-            className="col-12 col-md-6 col-xl-3"
-            onDragOver={(evento) => evento.preventDefault()}
-            onDrop={(evento) => aoSoltar(evento, status)}
-          >
+          <div key={status} className="col-12 col-md-6 col-xl-3">
             <div className="card h-100 border-0 shadow-sm">
               <div className="card-header bg-white d-flex justify-content-between align-items-center">
                 <span className="fw-bold">{STATUS_LABEL[status]}</span>
@@ -167,31 +129,34 @@ export const ChamadosTecnico = () => {
               <div className="card-body p-2 d-flex flex-column gap-2" style={{ minHeight: 300 }}>
                 {porStatus[status].map((chamado) => {
                   const origemIa = ['IA', 'HIBRIDA'].includes(chamado.prioridade_origem);
-                  const salvando = salvandoIds.includes(chamado.id);
 
                   return (
                     <div
                       key={chamado.id}
                       className="card border-0 shadow-sm rounded-3"
-                      style={{ cursor: salvando ? 'wait' : podeGerenciar ? 'grab' : 'pointer', opacity: salvando ? 0.65 : 1 }}
-                      draggable={podeGerenciar && !salvando}
-                      onDragStart={(evento) => {
-                        if (!podeGerenciar) return;
-                        setArrastandoId(chamado.id);
-                        evento.dataTransfer.setData('text/plain', String(chamado.id));
-                      }}
+                      style={{ cursor: 'pointer' }}
                       onClick={() => setChamadoDetalhe(chamado)}
-                      title={podeGerenciar ? 'Clique para detalhes ou arraste para outra coluna' : 'Clique para ver detalhes'}
+                      title="Clique para ver detalhes e concluir o atendimento"
                     >
                       <div className="card-body p-3">
                         <div className="d-flex justify-content-between align-items-center gap-2">
                           <span className="badge text-bg-light">#{chamado.id}</span>
-                          <span
-                            className={`badge ${PRIORIDADE_COR[chamado.prioridade] || 'text-bg-secondary'}`}
-                            title={chamado.prioridade_justificativa || undefined}
-                          >
-                            {PRIORIDADE_LABEL[chamado.prioridade] || chamado.prioridade}
-                          </span>
+                          <div className="d-flex gap-1">
+                            {chamado.nivel && (
+                              <span
+                                className={`badge ${NIVEL_COR[chamado.nivel] || 'text-bg-secondary'}`}
+                                title={chamado.nivel_justificativa || NIVEL_DESCRICAO[chamado.nivel]}
+                              >
+                                {NIVEL_LABEL[chamado.nivel] || chamado.nivel}
+                              </span>
+                            )}
+                            <span
+                              className={`badge ${PRIORIDADE_COR[chamado.prioridade] || 'text-bg-secondary'}`}
+                              title={chamado.prioridade_justificativa || undefined}
+                            >
+                              {PRIORIDADE_LABEL[chamado.prioridade] || chamado.prioridade}
+                            </span>
+                          </div>
                         </div>
 
                         <h6 className="fw-bold mt-2 mb-1">{chamado.titulo}</h6>
@@ -201,6 +166,11 @@ export const ChamadosTecnico = () => {
                           {origemIa && (
                             <span className="badge text-bg-primary">
                               <i className="bi bi-stars me-1"></i>Prioridade IA
+                            </span>
+                          )}
+                          {chamado.resolvido_pela_ia && (
+                            <span className="badge text-bg-success">
+                              <i className="bi bi-stars me-1"></i>Resolvido pela IA
                             </span>
                           )}
                           <span className={`badge ${chamado.tecnico_nome ? 'text-bg-info' : 'text-bg-secondary'}`}>

@@ -113,6 +113,15 @@ async def list_users(db: Session = Depends(get_db)):
 
 
 # ----------------------------------------------------------
+# ROTA: GET /users/equipe  ->  Métricas da equipe técnica
+# ----------------------------------------------------------
+@router.get("/equipe", dependencies=[Depends(require_roles(RoleEnum.ADMIN))])
+async def equipe_tecnicos(db: Session = Depends(get_db)):
+    """Retorna métricas da equipe técnica para o administrador."""
+    return user_service.get_equipe_tecnicos(db)
+
+
+# ----------------------------------------------------------
 # ROTA: GET /users/{user_id}  ->  Detalhar usuário
 # ----------------------------------------------------------
 @router.get("/{user_id}", response_model=UserResponse,

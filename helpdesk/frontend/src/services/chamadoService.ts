@@ -17,6 +17,9 @@ export type StatusChamado = 'ABERTO' | 'EM_ANDAMENTO' | 'CONCLUIDO' | 'CANCELADO
 // Prioridade de um chamado (PrioridadeEnum em app/models/ticket.py)
 export type Prioridade = 'BAIXA' | 'MEDIA' | 'ALTA';
 
+// Nível de atendimento definido pela IA na abertura (NivelEnum em app/models/ticket.py)
+export type NivelChamado = 'N1' | 'N2' | 'N3';
+
 // Formato de GET /tickets — traz apenas os ids das relações.
 export interface Chamado {
     id: number;
@@ -30,13 +33,20 @@ export interface Chamado {
     cliente_id: number;
     tecnico_id: number | null;
     servico_id: number;
+    subservico_id?: number | null;
     unidade_id: number;
     prioridade_ia?: boolean | null;
     prioridade_confianca?: number | null;
     prioridade_justificativa?: string | null;
     prioridade_origem?: 'IA' | 'HIBRIDA' | 'REGRA' | 'MANUAL' | null;
     prioridade_classificada_em?: string | null;
+    nivel?: NivelChamado | null;
+    nivel_confianca?: number | null;
+    nivel_justificativa?: string | null;
+    nivel_origem?: 'IA' | 'HIBRIDA' | 'REGRA' | 'MANUAL' | null;
+    nivel_classificado_em?: string | null;
     resposta_ia?: string | null;
+    resolvido_pela_ia?: boolean;
     resolucao_validada?: boolean;
     resolucao_validada_em?: string | null;
     validada_por_id?: number | null;
@@ -46,6 +56,9 @@ export interface Chamado {
     aprovacao_hardware_justificativa?: string | null;
     aprovado_por_id?: number | null;
     aprovado_em?: string | null;
+    avaliacao_nota?: number | null;
+    avaliacao_comentario?: string | null;
+    avaliacao_em?: string | null;
 }
 
 // Formato de GET /tickets/detalhes — mesmo Chamado, porém com os nomes
@@ -58,6 +71,7 @@ export interface ChamadoDetalhe extends Chamado {
     cliente_setor_gerente_id?: number | null;
     tecnico_nome: string | null;
     servico_nome: string;
+    subservico_nome?: string | null;
     unidade_nome: string;
 }
 
@@ -68,6 +82,7 @@ export interface ChamadoCreate {
     titulo: string;
     descricao: string;
     servico_id: number;
+    subservico_id?: number;
     unidade_id: number;
     tipo_problema: string;
     copia_user_ids?: number[];
@@ -81,6 +96,7 @@ export interface ChamadoUpdate {
     descricao?: string;
     status?: StatusChamado;
     servico_id?: number;
+    subservico_id?: number | null;
     unidade_id?: number;
     tipo_problema?: string;
     tecnico_id?: number | null;

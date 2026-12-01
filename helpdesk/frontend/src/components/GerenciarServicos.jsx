@@ -1,34 +1,36 @@
 // ============================================
-// GERENCIAMENTO DE SERVIÇOS (perfil TÉCNICO)
+// GERENCIAMENTO DE SERVIÇOS (admin)
 // ============================================
-// Bloco que aparece na tela do técnico (pages/ChamadosTecnico.jsx) e
-// permite criar, editar e remover os serviços de suporte.
+// Bloco que aparece na tela /servicos e permite criar, editar e remover
+// os serviços de suporte, além de escolher quais técnicos atendem cada
+// serviço (usado pelo roteamento automático dos chamados).
 //
-// POR QUE ESTA PARTE SÓ EXISTE PARA O TÉCNICO
-//   O backend restringe POST /servicos/, PUT /servicos/{id} e
-//   DELETE /servicos/{id} ao role TECNICO (veja require_roles em
-//   app/routers/servico_router.py). Qualquer outro perfil receberia 403.
-//   Por isso o bloco só é renderizado para o técnico — mesmo escondido,
-//   a API continuaria recusando as chamadas.
+// PERMISSÕES
+//   O backend aceita POST/PUT/DELETE /servicos somente para ADMIN
+//   (require_roles em servico_router.py). A rota /servicos também é
+//   exclusiva do admin no frontend.
 //
 // O QUE CADA AÇÃO CHAMA NO BACKEND
 //   criar     -> POST   /servicos/            (ServicoCreate)
 //   salvar    -> PUT    /servicos/{id}        (ServicoUpdate, update parcial)
 //   remover   -> DELETE /servicos/{id}        (devolve 204, sem corpo)
 //
+// Os técnicos marcados no formulário vão em "tecnicos_ids" e são
+// persistidos na tabela tecnico_servicos (relação técnico x serviço).
+//
 // APÓS CADA AÇÃO a lista é recarregada, e não atualizada na mão: o
 // servidor é a fonte da verdade e recarregar custa um GET em uma lista
 // pequena. Assim a tela nunca mostra um estado que o banco não tem.
 
 import { useCallback, useMemo, useState } from 'react';
-import { useAuth } from '../context/auth-context';
 import { useRequisicao } from '../hooks/useRequisicao';
-import { servicoService } from '../services/servicoService';
+import { servicoService, subservicoService } from '../services/servicoService';
 import { setorService } from '../services/setorService';
+import { usuarioService } from '../services/usuarioService';
 import { traduzirErroApi } from '../services/erroApi';
 import { ICONES_SERVICO } from '../constants/labels';
 
-// Formulário vazio, usado tanto no modo "criar" quanto quando o técnico
+// Formulário vazio, usado tanto no modo "criar" quanto quando o admin
 // decide cancelar uma edição.
 const FORMULARIO_VAZIO = {
   nome: '',
@@ -37,17 +39,21 @@ const FORMULARIO_VAZIO = {
 };
 
 export const GerenciarServicos = () => {
-  const { usuario } = useAuth();
-  const isAdmin = usuario?.role === 'ADMIN';
-  const setoresGerenciados = useMemo(
-    () => usuario?.setores_gerenciados || [],
-    [usuario],
-  );
-
   const carregarServicos = useCallback(() => servicoService.listar(), []);
   const { dados: servicos, carregando, erro: erroLista, recarregar } =
     useRequisicao(carregarServicos);
   const { dados: setores } = useRequisicao(useCallback(() => setorService.listar(), []));
+
+  const carregarTecnicos = useCallback(() => usuarioService.listar(), []);
+  const { dados: usuarios } = useRequisicao(carregarTecnicos);
+  const tecnicos = useMemo(
+    () => (usuarios || []).filter((u) => u.role === 'TECNICO' && u.status === 'ATIVO'),
+    [usuarios],
+  );
+  const nomeTecnicoPorId = useMemo(
+    () => new Map((usuarios || []).map((u) => [u.id, u.nome])),
+    [usuarios],
+  );
 
   // ----- ESTADO DO FORMULÁRIO -----
 
@@ -59,6 +65,8 @@ export const GerenciarServicos = () => {
   // Campos do formulário.
   const [formData, setFormData] = useState(FORMULARIO_VAZIO);
   const [setorId, setSetorId] = useState('');
+  const [tecnicosIds, setTecnicosIds] = useState([]);
+  const [novoSubservico, setNovoSubservico] = useState({});
 
   // Erro e sucesso das AÇÕES do formulário (criar/editar/remover).
   const [erro, setErro] = useState('');
@@ -68,6 +76,22 @@ export const GerenciarServicos = () => {
   // Id do serviço sendo removido, para travar só aquele botão.
   const [removendoId, setRemovendoId] = useState(null);
 
+  const carregarSubservicos = useCallback(() => subservicoService.listar(), []);
+  const {
+    dados: subservicos,
+    recarregar: recarregarSubservicos,
+  } = useRequisicao(carregarSubservicos);
+
+  const subservicosPorServico = useMemo(() => {
+    const mapa = new Map();
+    for (const item of subservicos || []) {
+      const lista = mapa.get(item.servico_id) || [];
+      lista.push(item);
+      mapa.set(item.servico_id, lista);
+    }
+    return mapa;
+  }, [subservicos]);
+
   // Atualiza um campo do formulário a partir do "name" do input.
   const handleChange = (e) => {
     const { name, value } = e.target;
@@ -75,8 +99,17 @@ export const GerenciarServicos = () => {
     setFormData((anterior) => ({ ...anterior, [name]: value }));
   };
 
+  // Marca/desmarca um técnico habilitado a atender o serviço.
+  const alternarTecnico = (tecnicoId) => {
+    setTecnicosIds((anteriores) =>
+      anteriores.includes(tecnicoId)
+        ? anteriores.filter((id) => id !== tecnicoId)
+        : [...anteriores, tecnicoId],
+    );
+  };
+
   // Salva o serviço: cria se não estiver editando, atualiza se estiver.
-  // PUT /servicos/ só existe para TÉCNICO, então um 403 aqui significa
+  // PUT /servicos/ é exclusivo do ADMIN, então um 403 aqui significa
   // que a sessão expirou ou o perfil mudou no meio da sessão.
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -106,6 +139,7 @@ export const GerenciarServicos = () => {
         descricao: formData.descricao.trim(),
         icone: formData.icone.trim() || null,
         setor_id: setorId ? Number(setorId) : null,
+        tecnicos_ids: tecnicosIds,
       };
 
       if (editandoId) {
@@ -116,14 +150,15 @@ export const GerenciarServicos = () => {
         setSucesso('Serviço criado com sucesso.');
       }
 
-      // Volta ao modo "criar" para o técnico poder cadastrar outro em
+      // Volta ao modo "criar" para o admin poder cadastrar outro em
       // seguida, sem precisar clicar em "Novo serviço".
       setEditandoId(null);
       setFormData(FORMULARIO_VAZIO);
-      setSetorId(setoresGerenciados[0]?.id ? String(setoresGerenciados[0].id) : '');
+      setTecnicosIds([]);
+      setSetorId('');
       await recarregar();
     } catch (falha) {
-      // 403 = sem permissão (perfil não é TÉCNICO);
+      // 403 = sem permissão (perfil não é ADMIN);
       // 422 = campo inválido; 404 = id não existe mais.
       const { texto } = traduzirErroApi(falha, editandoId ? 'atualizar o serviço' : 'criar o serviço');
 
@@ -144,13 +179,15 @@ export const GerenciarServicos = () => {
       icone: servico.icone || '',
     });
     setSetorId(servico.setor_id ? String(servico.setor_id) : '');
+    setTecnicosIds(servico.tecnicos_ids || []);
   };
 
   // Sai do modo de edição e limpa o formulário.
   const cancelarEdicao = () => {
     setEditandoId(null);
     setFormData(FORMULARIO_VAZIO);
-    setSetorId(setoresGerenciados[0]?.id ? String(setoresGerenciados[0].id) : '');
+    setTecnicosIds([]);
+    setSetorId('');
     setErro('');
     setSucesso('');
   };
@@ -163,8 +200,6 @@ export const GerenciarServicos = () => {
     setErro('');
     setSucesso('');
 
-    // Pede confirmação: a ação não tem como desfazer e afeta os
-    // <select> de serviço já usados em chamados abertos.
     const confirmado = window.confirm(
       `Remover o serviço "${servico.nome}"?\n\nChamados que já usam este serviço não poderão ser removidos.`
     );
@@ -175,30 +210,50 @@ export const GerenciarServicos = () => {
 
     try {
       await servicoService.remover(servico.id);
-
       setSucesso('Serviço removido com sucesso.');
-
-      // Se o serviço removido era o que estava em edição, a edição dele
-      // não faz mais sentido: volta o formulário para o modo "criar".
-      if (editandoId === servico.id) {
-        cancelarEdicao();
-      }
-
+      if (editandoId === servico.id) cancelarEdicao();
       await recarregar();
+      await recarregarSubservicos();
     } catch (falha) {
       const { texto } = traduzirErroApi(falha, 'remover o serviço');
-
       setErro(texto);
     } finally {
       setRemovendoId(null);
     }
   };
 
-  const servicosVisiveis = useMemo(() => {
-    if (isAdmin) return servicos || [];
-    const ids = new Set(setoresGerenciados.map((s) => s.id));
-    return (servicos || []).filter((servico) => !servico.setor_id || ids.has(servico.setor_id));
-  }, [isAdmin, servicos, setoresGerenciados]);
+  const criarSubservico = async (servicoId) => {
+    const nome = (novoSubservico[servicoId] || '').trim();
+    if (!nome) return;
+
+    setErro('');
+    setSucesso('');
+    try {
+      await subservicoService.criar({ nome, servico_id: servicoId });
+      setNovoSubservico((anterior) => ({ ...anterior, [servicoId]: '' }));
+      await recarregarSubservicos();
+      setSucesso('Subserviço criado com sucesso.');
+    } catch (falha) {
+      const { texto } = traduzirErroApi(falha, 'criar o subserviço');
+      setErro(texto);
+    }
+  };
+
+  const removerSubservico = async (subservico) => {
+    if (!window.confirm(`Remover o subserviço "${subservico.nome}"?`)) return;
+    setErro('');
+    setSucesso('');
+    try {
+      await subservicoService.remover(subservico.id);
+      await recarregarSubservicos();
+      setSucesso('Subserviço removido com sucesso.');
+    } catch (falha) {
+      const { texto } = traduzirErroApi(falha, 'remover o subserviço');
+      setErro(texto);
+    }
+  };
+
+  const servicosVisiveis = servicos || [];
 
   return (
     <div className="card p-3 border-0 shadow-sm mb-4">
@@ -211,7 +266,7 @@ export const GerenciarServicos = () => {
           <button
             type="button"
             className="btn btn-outline-secondary btn-sm rounded-pill"
-            onClick={() => { setFormData(FORMULARIO_VAZIO); setSetorId(''); setErro(''); setSucesso(''); }}
+            onClick={() => { setFormData(FORMULARIO_VAZIO); setSetorId(''); setTecnicosIds([]); setErro(''); setSucesso(''); }}
           >
             Limpar
           </button>
@@ -302,16 +357,48 @@ export const GerenciarServicos = () => {
               className="form-select form-select-sm"
               value={setorId}
               onChange={(e) => setSetorId(e.target.value)}
-              disabled={!isAdmin && setoresGerenciados.length <= 1}
             >
-              <option value="">Geral / definir automaticamente</option>
-              {(isAdmin ? setores : setoresGerenciados)?.map((setor) => (
+              <option value="">Geral / sem setor</option>
+              {setores?.map((setor) => (
                 <option key={setor.id} value={setor.id}>
                   {setor.nome}
                 </option>
               ))}
             </select>
           </div>
+        </div>
+
+        {/* Técnicos habilitados: usados pelo roteamento automático dos
+            chamados deste serviço. Sem vínculo, cai no fallback de menor
+            carga entre os técnicos ativos. */}
+        <div className="mt-3">
+          <span className="form-label small fw-bold d-block mb-2">
+            Técnicos habilitados a atender este serviço
+          </span>
+
+          {tecnicos.length === 0 ? (
+            <p className="text-muted small mb-0">Nenhum técnico ativo cadastrado.</p>
+          ) : (
+            <div className="d-flex flex-wrap gap-3">
+              {tecnicos.map((tecnico) => (
+                <div className="form-check" key={tecnico.id}>
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    id={`servicoTecnico${tecnico.id}`}
+                    checked={tecnicosIds.includes(tecnico.id)}
+                    onChange={() => alternarTecnico(tecnico.id)}
+                  />
+                  <label
+                    className="form-check-label small"
+                    htmlFor={`servicoTecnico${tecnico.id}`}
+                  >
+                    {tecnico.nome}
+                  </label>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="d-flex gap-2 mt-3">
@@ -368,6 +455,8 @@ export const GerenciarServicos = () => {
                 <th>Nome</th>
                 <th>Descrição</th>
                 <th>Setor</th>
+                <th>Técnicos</th>
+                <th>Subserviços</th>
                 <th style={{ width: '150px' }}>Ações</th>
               </tr>
             </thead>
@@ -382,6 +471,50 @@ export const GerenciarServicos = () => {
                   <td className="fw-bold">{servico.nome}</td>
                   <td className="small">{servico.descricao}</td>
                   <td className="small">{setores?.find((setor) => setor.id === servico.setor_id)?.nome || 'Geral'}</td>
+                  <td className="small">
+                    {(servico.tecnicos_ids || []).length === 0
+                      ? '—'
+                      : servico.tecnicos_ids
+                          .map((id) => nomeTecnicoPorId.get(id) || `#${id}`)
+                          .join(', ')}
+                  </td>
+                  <td className="small">
+                    <div className="d-flex flex-column gap-1">
+                      {(subservicosPorServico.get(servico.id) || []).map((sub) => (
+                        <div key={sub.id} className="d-flex justify-content-between gap-2">
+                          <span>{sub.nome}</span>
+                          <button
+                            type="button"
+                            className="btn btn-link btn-sm text-danger p-0"
+                            onClick={() => removerSubservico(sub)}
+                            aria-label={`Remover subserviço ${sub.nome}`}
+                          >
+                            <i className="bi bi-x-circle"></i>
+                          </button>
+                        </div>
+                      ))}
+                      <div className="d-flex gap-1 mt-1">
+                        <input
+                          className="form-control form-control-sm"
+                          placeholder="Novo subserviço"
+                          value={novoSubservico[servico.id] || ''}
+                          onChange={(e) =>
+                            setNovoSubservico((anterior) => ({
+                              ...anterior,
+                              [servico.id]: e.target.value,
+                            }))
+                          }
+                        />
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary btn-sm"
+                          onClick={() => criarSubservico(servico.id)}
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+                  </td>
                   <td className="text-center">
                     <div className="d-flex justify-content-center gap-1">
                       {/* Botão editar: carrega os dados no formulário */}

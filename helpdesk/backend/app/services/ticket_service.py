@@ -12,6 +12,7 @@ from fastapi import HTTPException
 
 from app.models.servico import Servico
 from app.models.setor import Setor
+from app.models.subservico import Subservico
 from app.models.ticket import Ticket, StatusEnum
 from app.models.unidade import Unidade
 from app.models.user import User, RoleEnum, StatusEnum as UserStatusEnum
@@ -110,10 +111,6 @@ def get_tickets_detalhe(
     Usa o JOIN do SQLAlchemy para trazer os nomes em uma única consulta,
     evitando o problema de N+1 (uma requisição por chamado) no backend.
     """
-    # JOIN 1x1 com as tabelas relacionadas.
-    # "aliased" é obrigatório aqui: a tabela "users" aparece DUAS vezes no
-    # SELECT (uma como cliente, outra como técnico). Sem o apelido, o SQL
-    # ficaria ambíguo ("users.id") e o banco lançaria erro.
     cliente = aliased(User)
     tecnico = aliased(User)
 
@@ -122,14 +119,10 @@ def get_tickets_detalhe(
         .join(cliente, Ticket.cliente_id == cliente.id)
         .join(Servico, Ticket.servico_id == Servico.id)
         .join(Unidade, Ticket.unidade_id == Unidade.id)
+        .outerjoin(Subservico, Ticket.subservico_id == Subservico.id)
         .outerjoin(tecnico, Ticket.tecnico_id == tecnico.id)
-        # O setor é do CLIENTE (quem abriu), não do chamado. O outerjoin
-        # garante que clientes sem setor continuem aparecendo, com None.
         .outerjoin(Setor, cliente.setor_id == Setor.id)
-        # "with_entities" define o que sai no SELECT. Sem ele, o .join()
-        #iltraria as linhas mas devolveria só a entidade Ticket, e o
-        # unpack "for t, cli, ... in linhas" quebraria.
-        .with_entities(Ticket, cliente, Servico, Unidade, tecnico, Setor)
+        .with_entities(Ticket, cliente, Servico, Unidade, tecnico, Setor, Subservico)
         .order_by(Ticket.data_criacao.desc())
     )
 
@@ -137,11 +130,7 @@ def get_tickets_detalhe(
 
     tickets = []
 
-    # Cada linha vem do JOIN acima já com as entidades preenchidas.
-    # Montamos um dicionário (e não o model Ticket) porque o schema
-    # TicketDetalheResponse precisa dos campos "*_nome", que não existem
-    # na tabela "tickets" — eles vêm do JOIN.
-    for t, cli, servico, unidade, tec, setor_cli in linhas:
+    for t, cli, servico, unidade, tec, setor_cli, subservico in linhas:
         tickets.append(
             {
                 # Dados do chamado (tabela "tickets")
@@ -155,7 +144,13 @@ def get_tickets_detalhe(
                 "prioridade_justificativa": t.prioridade_justificativa,
                 "prioridade_origem": t.prioridade_origem,
                 "prioridade_classificada_em": t.prioridade_classificada_em,
+                "nivel": t.nivel,
+                "nivel_confianca": t.nivel_confianca,
+                "nivel_justificativa": t.nivel_justificativa,
+                "nivel_origem": t.nivel_origem,
+                "nivel_classificado_em": t.nivel_classificado_em,
                 "resposta_ia": t.resposta_ia,
+                "resolvido_pela_ia": t.resolvido_pela_ia,
                 "resolucao_validada": t.resolucao_validada,
                 "resolucao_validada_em": t.resolucao_validada_em,
                 "validada_por_id": t.validada_por_id,
@@ -165,6 +160,9 @@ def get_tickets_detalhe(
                 "aprovacao_hardware_justificativa": t.aprovacao_hardware_justificativa,
                 "aprovado_por_id": t.aprovado_por_id,
                 "aprovado_em": t.aprovado_em,
+                "avaliacao_nota": t.avaliacao_nota,
+                "avaliacao_comentario": t.avaliacao_comentario,
+                "avaliacao_em": t.avaliacao_em,
                 "tipo_problema": t.tipo_problema,
                 "data_criacao": t.data_criacao,
                 "data_atualizacao": t.data_atualizacao,
@@ -172,16 +170,16 @@ def get_tickets_detalhe(
                 "cliente_id": t.cliente_id,
                 "tecnico_id": t.tecnico_id,
                 "servico_id": t.servico_id,
+                "subservico_id": t.subservico_id,
                 "unidade_id": t.unidade_id,
                 # Nomes resolvidos pelo JOIN
                 "cliente_nome": cli.nome,
                 "cliente_setor_id": cli.setor_id,
-                # outerjoin: cliente sem setor devolve None, não erro.
                 "cliente_setor": setor_cli.nome if setor_cli else None,
                 "cliente_setor_gerente_id": setor_cli.gerente_id if setor_cli else None,
-                # outerjoin: chamado sem técnico devolve None, não erro.
                 "tecnico_nome": tec.nome if tec else None,
                 "servico_nome": servico.nome,
+                "subservico_nome": subservico.nome if subservico else None,
                 "unidade_nome": unidade.nome,
             }
         )
@@ -238,8 +236,17 @@ def create_ticket(
 
     - O cliente é o usuário autenticado (não vem do body).
     - A prioridade vem da classificação automática (IA ou fallback).
-    - Cria também os registros de cópia caso `copia_user_ids` seja enviado.
     """
+    if data.subservico_id is not None:
+        subservico = db.query(Subservico).filter(Subservico.id == data.subservico_id).first()
+        if not subservico:
+            raise HTTPException(status_code=404, detail="Subserviço não encontrado")
+        if subservico.servico_id != data.servico_id:
+            raise HTTPException(
+                status_code=400,
+                detail="Subserviço não pertence ao serviço selecionado",
+            )
+
     tecnico_id = _selecionar_tecnico_automatico(db, data.servico_id)
 
     ticket = Ticket(
@@ -251,9 +258,15 @@ def create_ticket(
         prioridade_justificativa=classificacao.justificativa,
         prioridade_origem=classificacao.origem,
         prioridade_classificada_em=datetime.now(timezone.utc),
+        nivel=classificacao.nivel,
+        nivel_confianca=classificacao.nivel_confianca,
+        nivel_justificativa=classificacao.nivel_justificativa,
+        nivel_origem=classificacao.nivel_origem,
+        nivel_classificado_em=datetime.now(timezone.utc),
         cliente_id=cliente.id,
         tecnico_id=tecnico_id,
         servico_id=data.servico_id,
+        subservico_id=data.subservico_id,
         unidade_id=data.unidade_id,
         tipo_problema=data.tipo_problema,
         requer_aprovacao_hardware=data.requer_aprovacao_hardware,
@@ -265,24 +278,31 @@ def create_ticket(
 
 
 def update_ticket(db: Session, ticket_id: int, data: TicketUpdate) -> Ticket:
-    """Edita apenas os campos enviados e atualiza data_atualizacao.
-
-    O update é parcial: "exclude_unset=True" traz só o que o técnico
-    enviou e o filtro "is not None" descarta nulos/vazios. Assim, um PUT
-    com {"status": "EM_ANDAMENTO"} não apaga título, descrição ou técnico.
-    """
+    """Edita apenas os campos enviados e atualiza data_atualizacao."""
     ticket = get_ticket(db, ticket_id)
     updates = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None}
-
-    # A prioridade é definida automaticamente e não pode ser alterada
-    # pelo PUT genérico, mesmo que um cliente antigo ainda a envie.
     updates.pop("prioridade", None)
 
-    # setattr aplica cada chave (titulo, status, ...) direto no objeto.
+    servico_id = updates.get("servico_id", ticket.servico_id)
+    if "subservico_id" in updates:
+        subservico_id = updates["subservico_id"]
+        if subservico_id is not None:
+            subservico = db.query(Subservico).filter(Subservico.id == subservico_id).first()
+            if not subservico:
+                raise HTTPException(status_code=404, detail="Subserviço não encontrado")
+            if subservico.servico_id != servico_id:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Subserviço não pertence ao serviço selecionado",
+                )
+    elif "servico_id" in updates and ticket.subservico_id is not None:
+        subservico = db.get(Subservico, ticket.subservico_id)
+        if subservico and subservico.servico_id != servico_id:
+            updates["subservico_id"] = None
+
     for key, value in updates.items():
         setattr(ticket, key, value)
 
-    # Carimbo de última alteração, sempre atualizado nesta rota.
     ticket.data_atualizacao = datetime.now(timezone.utc)
     db.commit()
     db.refresh(ticket)

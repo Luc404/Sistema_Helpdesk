@@ -13,9 +13,10 @@
   --surface: #ffffff;
   --surface-soft: #f8f9fa;
   --border: #dee2e6;
-  --accent: #6c757d;
-  --accent-bg: rgba(108, 117, 125, 0.12);
-  --brand-blue: #6c757d;
+  --sidebar-color: #1e3a8a;
+  --accent: #1e3a8a;
+  --accent-bg: rgba(30, 58, 138, 0.12);
+  --brand-blue: #1e3a8a;
   --brand-teal: #0f766e;
   --brand-amber: #d97706;
   --brand-danger: #dc2626;
@@ -23,6 +24,8 @@
   --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
   --sans: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
   --heading: 'Inter', system-ui, 'Segoe UI', Roboto, sans-serif;
+  --bs-secondary: #1e3a8a;
+  --bs-secondary-rgb: 30, 58, 138;
   font: 16px/1.5 var(--sans);
   color: var(--text);
   background: var(--bg);
@@ -95,11 +98,96 @@ body, .bg-light {
   border-color: var(--border);
 }
 
-.text-muted { color: #64748b !important; }
+.text-muted { color: black !important; }
 
 .btn-primary {
   background: var(--brand-blue);
   border-color: var(--brand-blue);
+}
+
+.btn-secondary,
+.bg-secondary,
+.text-bg-secondary {
+  --bs-btn-bg: var(--sidebar-color);
+  --bs-btn-border-color: var(--sidebar-color);
+  --bs-btn-hover-bg: #172554;
+  --bs-btn-hover-border-color: #172554;
+  --bs-btn-active-bg: #172554;
+  --bs-btn-active-border-color: #172554;
+  background-color: var(--sidebar-color) !important;
+  border-color: var(--sidebar-color) !important;
+  color: #fff !important;
+}
+
+.btn-outline-secondary {
+  --bs-btn-color: var(--sidebar-color);
+  --bs-btn-border-color: var(--sidebar-color);
+  --bs-btn-hover-bg: var(--sidebar-color);
+  --bs-btn-hover-border-color: var(--sidebar-color);
+  --bs-btn-active-bg: var(--sidebar-color);
+  --bs-btn-active-border-color: var(--sidebar-color);
+  color: var(--sidebar-color) !important;
+  border-color: var(--sidebar-color) !important;
+}
+
+.btn-outline-secondary:hover,
+.btn-outline-secondary:focus,
+.btn-outline-secondary:active {
+  color: #fff !important;
+  background-color: var(--sidebar-color) !important;
+}
+
+.text-secondary {
+  color: var(--sidebar-color) !important;
+}
+
+.bg-secondary .text-secondary,
+.bg-secondary.text-secondary,
+.text-bg-secondary .text-secondary,
+.bg-secondary .text-muted,
+.text-bg-secondary .text-muted,
+.bg-secondary small,
+.text-bg-secondary small,
+.bg-secondary p,
+.bg-secondary span,
+.bg-secondary label,
+.bg-secondary h1,
+.bg-secondary h2,
+.bg-secondary h3,
+.bg-secondary h4,
+.bg-secondary h5,
+.bg-secondary h6 {
+  color: #fff !important;
+}
+
+.bg-secondary .form-control,
+.bg-secondary .form-select {
+  color: #212529 !important;
+}
+
+.form-control.bg-secondary.text-white,
+.form-control.bg-secondary.text-white::placeholder,
+.placeholder-white::placeholder {
+  color: #fff !important;
+  opacity: 1;
+}
+
+.form-control.bg-secondary.text-white::-webkit-input-placeholder,
+.placeholder-white::-webkit-input-placeholder {
+  color: #fff !important;
+  opacity: 1;
+}
+
+.form-control.bg-secondary.text-white:-webkit-autofill,
+.form-control.bg-secondary.text-white:-webkit-autofill:hover,
+.form-control.bg-secondary.text-white:-webkit-autofill:focus {
+  -webkit-text-fill-color: #fff !important;
+  transition: background-color 9999s ease-out 0s;
+  box-shadow: 0 0 0 1000px var(--sidebar-color) inset !important;
+}
+
+.border-secondary {
+  border-color: var(--sidebar-color) !important;
 }
 
 .page-shell { width: 100%; }
@@ -112,7 +200,7 @@ body, .bg-light {
   font-weight: 700;
   font-size: 1.05rem;
   color: #fff;
-  background: #6c757d;
+  background: #1e3a8a;
   box-shadow: var(--shadow);
 }
 
@@ -179,7 +267,7 @@ code {
 .sidebar-helpdesk {
   width: 240px;
   flex-shrink: 0;          /* Impede a sidebar de "amassar" no desktop */
-  background: #1e3a8a !important;
+  background: var(--sidebar-color) !important;
 }
 
 @media (max-width: 991.98px) {

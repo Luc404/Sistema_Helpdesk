@@ -9,6 +9,10 @@ import {
   STATUS_COR,
   PRIORIDADE_LABEL,
   PRIORIDADE_COR,
+  NIVEL_LABEL,
+  NIVEL_COR,
+  NIVEL_DESCRICAO,
+  NIVEL_OPCOES,
   TIPOS_PROBLEMA,
   formatarDataHora,
 } from '../constants/labels';
@@ -24,6 +28,14 @@ const rotuloOrigemPrioridade = (origem) => {
   return null;
 };
 
+const rotuloOrigemNivel = (origem) => {
+  if (origem === 'IA') return 'Nível definido automaticamente pela IA';
+  if (origem === 'HIBRIDA') return 'Nível definido pela IA com validação por regras';
+  if (origem === 'REGRA') return 'Nível definido por regras (IA indisponível)';
+  if (origem === 'MANUAL') return 'Nível ajustado manualmente';
+  return null;
+};
+
 const Campo = ({ rotulo, children }) => (
   <div className="col-sm-6">
     <div className="text-muted small text-uppercase fw-bold">{rotulo}</div>
@@ -31,8 +43,9 @@ const Campo = ({ rotulo, children }) => (
   </div>
 );
 
-export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
+export const DetalhesChamado = ({ chamado: chamadoProp, onFechar, onAtualizado }) => {
   const { usuario } = useAuth();
+  const [chamado, setChamado] = useState(chamadoProp);
   const [mensagens, setMensagens] = useState([]);
   const [carregandoMensagens, setCarregandoMensagens] = useState(false);
   const [textoMensagem, setTextoMensagem] = useState('');
@@ -40,8 +53,21 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
   const [justificativa, setJustificativa] = useState('');
   const [erroAcao, setErroAcao] = useState('');
   const [mensagemAcao, setMensagemAcao] = useState('');
+  const [nivelAtual, setNivelAtual] = useState(chamadoProp?.nivel || 'N2');
+  const [salvandoNivel, setSalvandoNivel] = useState(false);
+  const [feedbackValidacao, setFeedbackValidacao] = useState('');
+  const [notaAvaliacao, setNotaAvaliacao] = useState(0);
+  const [comentarioAvaliacao, setComentarioAvaliacao] = useState('');
+  const [concluindo, setConcluindo] = useState(false);
+  const [avaliando, setAvaliando] = useState(false);
 
-  const ticketId = chamado?.id ?? null;
+  const ticketId = chamadoProp?.id ?? null;
+  const [propAnterior, setPropAnterior] = useState(chamadoProp);
+
+  if (chamadoProp !== propAnterior) {
+    setPropAnterior(chamadoProp);
+    setChamado(chamadoProp);
+  }
 
   const carregarMensagens = useCallback(async () => {
     if (!ticketId) return;
@@ -64,6 +90,13 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
     return () => window.clearTimeout(temporizador);
   }, [carregarMensagens]);
 
+  const [nivelTicketId, setNivelTicketId] = useState(chamadoProp?.id ?? null);
+
+  if ((chamadoProp?.id ?? null) !== nivelTicketId) {
+    setNivelTicketId(chamadoProp?.id ?? null);
+    setNivelAtual(chamadoProp?.nivel || 'N2');
+  }
+
   if (!chamado) return null;
 
   const origemPrioridade = rotuloOrigemPrioridade(chamado.prioridade_origem);
@@ -71,19 +104,62 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
   const confiancaTexto = Number.isFinite(confianca)
     ? `${Math.round(confianca * 100)}% de confiança`
     : null;
+  const origemNivel = rotuloOrigemNivel(chamado.nivel_origem);
+  const confiancaNivel = Number(chamado.nivel_confianca);
+  const confiancaNivelTexto = Number.isFinite(confiancaNivel)
+    ? `${Math.round(confiancaNivel * 100)}% de confiança`
+    : null;
 
   const ehGestor =
     Boolean(chamado.cliente_setor_gerente_id) &&
     usuario?.id === chamado.cliente_setor_gerente_id;
+  const aguardandoValidacao =
+    chamado.status === 'EM_ANDAMENTO' && !chamado.resolucao_validada;
   const podeValidar =
-    chamado.status === 'CONCLUIDO' &&
-    !chamado.resolucao_validada &&
+    aguardandoValidacao &&
     (usuario?.role === 'ADMIN' || usuario?.id === chamado.cliente_id);
+  const podeConcluir =
+    (usuario?.role === 'TECNICO' || usuario?.role === 'ADMIN') &&
+    chamado.status === 'ABERTO';
+  const podeAvaliar =
+    chamado.status === 'CONCLUIDO' &&
+    !chamado.avaliacao_nota &&
+    Boolean(chamado.tecnico_id) &&
+    usuario?.id === chamado.cliente_id;
   const podeAprovar =
     chamado.requer_aprovacao_hardware &&
     !chamado.aprovacao_hardware &&
     (usuario?.role === 'ADMIN' || ehGestor);
-  const [feedbackValidacao, setFeedbackValidacao] = useState('');
+  const podeEditarNivel = usuario?.role === 'TECNICO' || usuario?.role === 'ADMIN';
+
+  const aplicarAtualizacao = (atualizado) => {
+    setChamado((atual) => ({ ...atual, ...atualizado }));
+  };
+
+  const concluir = async () => {
+    setErroAcao('');
+    setMensagemAcao('');
+
+    const confirmado = window.confirm(
+      'Marcar este chamado como concluído? Ele ficará aguardando a validação do solicitante.',
+    );
+    if (!confirmado) return;
+
+    setConcluindo(true);
+    try {
+      const atualizado = await ticketFluxoService.concluirChamado(chamado.id);
+      aplicarAtualizacao(atualizado);
+      setMensagemAcao(
+        'Chamado marcado como concluído. Aguardando a validação do solicitante.',
+      );
+      await carregarMensagens();
+      if (onAtualizado) await onAtualizado();
+    } catch (falha) {
+      setErroAcao(extrairErro(falha));
+    } finally {
+      setConcluindo(false);
+    }
+  };
 
   const enviarMensagem = async (evento) => {
     evento.preventDefault();
@@ -119,16 +195,49 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
     }
 
     try {
-      await ticketFluxoService.validarResolucao(chamado.id, validado, feedback);
+      const atualizado = await ticketFluxoService.validarResolucao(
+        chamado.id,
+        validado,
+        feedback,
+      );
+      aplicarAtualizacao(atualizado);
       setMensagemAcao(
         validado
-          ? 'Resolução validada com sucesso.'
-          : 'Feedback enviado. O chamado voltou para em andamento.',
+          ? 'Resolução validada com sucesso. O chamado foi concluído.'
+          : 'Feedback enviado. O chamado voltou para aberto.',
       );
       setFeedbackValidacao('');
       if (onAtualizado) await onAtualizado();
     } catch (falha) {
       setErroAcao(extrairErro(falha));
+    }
+  };
+
+  const avaliar = async (evento) => {
+    evento.preventDefault();
+    setErroAcao('');
+    setMensagemAcao('');
+
+    if (notaAvaliacao < 1) {
+      setErroAcao('Escolha de 1 a 5 estrelas para avaliar o técnico.');
+      return;
+    }
+
+    setAvaliando(true);
+    try {
+      const atualizado = await ticketFluxoService.avaliarTecnico(
+        chamado.id,
+        notaAvaliacao,
+        comentarioAvaliacao,
+      );
+      aplicarAtualizacao(atualizado);
+      setMensagemAcao('Avaliação registrada. Obrigado pelo feedback!');
+      setComentarioAvaliacao('');
+      if (onAtualizado) await onAtualizado();
+    } catch (falha) {
+      setErroAcao(extrairErro(falha));
+    } finally {
+      setAvaliando(false);
     }
   };
 
@@ -147,6 +256,28 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
     }
   };
 
+  const salvarNivel = async () => {
+    setErroAcao('');
+    setMensagemAcao('');
+
+    if (nivelAtual === chamado.nivel) {
+      setMensagemAcao('Selecione um nível diferente para salvar.');
+      return;
+    }
+
+    setSalvandoNivel(true);
+    try {
+      const atualizado = await ticketFluxoService.atualizarNivel(chamado.id, nivelAtual);
+      setNivelAtual(atualizado.nivel || nivelAtual);
+      setMensagemAcao('Nível de atendimento atualizado com sucesso.');
+      if (onAtualizado) await onAtualizado();
+    } catch (falha) {
+      setErroAcao(extrairErro(falha));
+    } finally {
+      setSalvandoNivel(false);
+    }
+  };
+
   return (
     <Modal titulo={`Chamado #${chamado.id}`} onFechar={onFechar}>
       <div className="row g-3">
@@ -155,7 +286,10 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
           <div className="fw-bold fs-5">{chamado.titulo}</div>
         </div>
 
-        <Campo rotulo="Serviço">{chamado.servico_nome}</Campo>
+        <Campo rotulo="Serviço">
+          {chamado.servico_nome}
+          {chamado.subservico_nome ? ` / ${chamado.subservico_nome}` : ''}
+        </Campo>
         <Campo rotulo="Cliente">{chamado.cliente_nome}</Campo>
         <Campo rotulo="Setor">{chamado.cliente_setor || '—'}</Campo>
         <Campo rotulo="Unidade">{chamado.unidade_nome}</Campo>
@@ -177,6 +311,60 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
           )}
         </Campo>
 
+        <Campo rotulo="Nível de atendimento">
+          {chamado.nivel ? (
+            <span
+              className={`badge ${NIVEL_COR[chamado.nivel] || 'text-bg-secondary'}`}
+              title={NIVEL_DESCRICAO[chamado.nivel]}
+            >
+              {NIVEL_LABEL[chamado.nivel] || chamado.nivel} —{' '}
+              {NIVEL_DESCRICAO[chamado.nivel] || 'Classificado pela IA'}
+            </span>
+          ) : (
+            <span className="text-muted">Não classificado</span>
+          )}
+          {origemNivel && (
+            <div className="small text-muted mt-1">
+              {origemNivel}
+              {confiancaNivelTexto ? ` — ${confiancaNivelTexto}` : ''}
+            </div>
+          )}
+          {chamado.nivel_justificativa && (
+            <div className="small fst-italic mt-1">{chamado.nivel_justificativa}</div>
+          )}
+          {chamado.resolvido_pela_ia && (
+            <div className="small text-primary mt-1">
+              <i className="bi bi-stars me-1"></i>
+              Resolvido automaticamente pela IA (N1)
+            </div>
+          )}
+          {podeEditarNivel && (
+            <div className="d-flex gap-2 mt-2">
+              <select
+                className="form-select form-select-sm"
+                value={nivelAtual}
+                onChange={(evento) => setNivelAtual(evento.target.value)}
+                disabled={salvandoNivel}
+                aria-label="Nível de atendimento"
+              >
+                {NIVEL_OPCOES.map((opcao) => (
+                  <option key={opcao} value={opcao}>
+                    {opcao} — {NIVEL_DESCRICAO[opcao]}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                className="btn btn-outline-primary btn-sm text-nowrap"
+                onClick={salvarNivel}
+                disabled={salvandoNivel || nivelAtual === chamado.nivel}
+              >
+                {salvandoNivel ? 'Salvando...' : 'Salvar nível'}
+              </button>
+            </div>
+          )}
+        </Campo>
+
         <Campo rotulo="Status">
           <span className={`badge ${STATUS_COR[chamado.status]}`}>
             {STATUS_LABEL[chamado.status] || chamado.status}
@@ -185,6 +373,37 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
             <div className="small text-success mt-1">Resolução validada</div>
           )}
         </Campo>
+
+        {podeConcluir && (
+          <div className="col-12">
+            <div className="border rounded p-3 bg-light d-flex justify-content-between align-items-center gap-2 flex-wrap">
+              <div>
+                <strong>Concluir atendimento</strong>
+                <p className="small text-muted mb-0">
+                  Ao concluir, o chamado ficará aguardando a validação do solicitante.
+                </p>
+              </div>
+              <button
+                type="button"
+                className="btn btn-success btn-sm"
+                onClick={concluir}
+                disabled={concluindo}
+              >
+                <i className="bi bi-check2-circle me-1"></i>
+                {concluindo ? 'Concluindo...' : 'Marcar como concluído'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {aguardandoValidacao && !podeValidar && (
+          <div className="col-12">
+            <div className="alert alert-info py-2 small mb-0">
+              <i className="bi bi-hourglass-split me-1"></i>
+              Aguardando a validação do solicitante.
+            </div>
+          </div>
+        )}
 
         <Campo rotulo="Aberto em">{formatarDataHora(chamado.data_criacao)}</Campo>
         <Campo rotulo="Última atualização">{formatarDataHora(chamado.data_atualizacao)}</Campo>
@@ -292,6 +511,81 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
           </div>
         )}
 
+        {chamado.status === 'CONCLUIDO' && (
+          <div className="col-12">
+            <div className="border rounded p-3 bg-light">
+              <strong>
+                <i className="bi bi-star me-1"></i>
+                Avaliação do técnico
+              </strong>
+
+              {chamado.avaliacao_nota ? (
+                <div className="mt-2">
+                  <div className="fs-5 text-warning">
+                    {[1, 2, 3, 4, 5].map((estrela) => (
+                      <i
+                        key={estrela}
+                        className={`bi ${
+                          estrela <= chamado.avaliacao_nota ? 'bi-star-fill' : 'bi-star'
+                        } me-1`}
+                      ></i>
+                    ))}
+                    <span className="fs-6 text-muted ms-1">
+                      {chamado.avaliacao_nota}/5
+                    </span>
+                  </div>
+                  {chamado.avaliacao_comentario && (
+                    <div className="small mt-1">{chamado.avaliacao_comentario}</div>
+                  )}
+                </div>
+              ) : podeAvaliar ? (
+                <form className="mt-2" onSubmit={avaliar}>
+                  <p className="small text-muted mb-2">
+                    Como foi o atendimento de {chamado.tecnico_nome || 'seu técnico'}?
+                  </p>
+                  <div className="d-flex gap-1 mb-2" role="group" aria-label="Nota de 1 a 5 estrelas">
+                    {[1, 2, 3, 4, 5].map((estrela) => (
+                      <button
+                        key={estrela}
+                        type="button"
+                        className="btn btn-link p-0 fs-4 text-warning"
+                        onClick={() => setNotaAvaliacao(estrela)}
+                        aria-label={`${estrela} estrela${estrela > 1 ? 's' : ''}`}
+                      >
+                        <i
+                          className={`bi ${
+                            estrela <= notaAvaliacao ? 'bi-star-fill' : 'bi-star'
+                          }`}
+                        ></i>
+                      </button>
+                    ))}
+                  </div>
+                  <textarea
+                    className="form-control form-control-sm mb-2"
+                    rows={2}
+                    placeholder="Comentário (opcional)"
+                    value={comentarioAvaliacao}
+                    onChange={(evento) => setComentarioAvaliacao(evento.target.value)}
+                  />
+                  <button
+                    type="submit"
+                    className="btn btn-warning btn-sm"
+                    disabled={avaliando || notaAvaliacao < 1}
+                  >
+                    {avaliando ? 'Enviando...' : 'Enviar avaliação'}
+                  </button>
+                </form>
+              ) : (
+                <p className="small text-muted mb-0 mt-1">
+                  {chamado.tecnico_id
+                    ? 'A avaliação é feita pelo solicitante.'
+                    : 'Chamado resolvido sem técnico; não há avaliação.'}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+
         {erroAcao && (
           <div className="col-12">
             <div className="alert alert-danger py-2 small mb-0" role="alert">
@@ -359,7 +653,7 @@ export const DetalhesChamado = ({ chamado, onFechar, onAtualizado }) => {
                     style={{ maxWidth: '85%' }}
                   >
                     <div className="fw-bold mb-1">
-                      {mensagem.autor_tipo === 'IA' ? 'Assistente IA' : mensagem.autor_nome}
+                      {mensagem.autor_tipo === 'IA' ? 'Central de dúvidas' : mensagem.autor_nome}
                     </div>
                     <div>{mensagem.conteudo}</div>
                     <div className="mt-1 opacity-75" style={{ fontSize: '0.75rem' }}>
