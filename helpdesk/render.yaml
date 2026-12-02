@@ -1,8 +1,9 @@
 services:
   - type: web
-    name: Sistema_Helpdesk_API
+    name: sistema-helpdesk-api
     runtime: python
-    rootDir: backend
+    plan: free
+    rootDir: helpdesk/backend
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /ping
@@ -66,4 +67,18 @@ services:
       - key: AI_MAX_TOKENS_CHAT
         sync: false
       - key: AI_CHAT_MAX_POR_HORA
+        sync: false
+
+  - type: web
+    name: sistema-helpdesk-frontend
+    runtime: static
+    rootDir: helpdesk
+    buildCommand: npm install && npm run build
+    staticPublishPath: dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_URL
         sync: false
