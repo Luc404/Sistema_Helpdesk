@@ -72,9 +72,12 @@ Classifique o chamado em exatamente uma destas prioridades:
 
 Classifique também o nível de atendimento:
 - N1: solicitação padronizada que pode ser resolvida com orientação automática,
-  sem ação humana obrigatória. Exemplos: dúvidas de uso, treinamento, como
-  criar/cadastrar usuário, como desativar/derrubar usuário, como redefinir ou
-  trocar senha.
+  sem ação humana obrigatória. Exemplos: redefinição de senha, desbloqueio de
+  conta, problemas de login/MFA; dúvidas de uso e configurações básicas de
+  e-mail, ERP, VPN e pacote Office; solicitações padrão de acesso ou instalação
+  de softwares homologados (apenas orientação/solicitação, sem executar);
+  verificações iniciais de rede, impressora ou periféricos sem dano físico.
+  Também: como criar/desativar usuário, treinamento e passo a passo simples.
 - N2: exige atendimento técnico humano. Exemplos: hardware (notebook,
   computador, monitor, impressora, teclado, mouse), defeito físico, instalação,
   configuração, rede, manutenção e diagnóstico mais complexo.
@@ -97,9 +100,14 @@ Regras:
 9. Confiança acima de 0.85 somente com sinais explícitos de impacto,
    abrangência ou segurança.
 10. N1 SOMENTE quando a solicitação for claramente padronizada e sem hardware,
-    defeito físico ou acesso especializado.
+    defeito físico, acesso especializado ou ação real que o assistente não pode
+    executar. Orientar reset de senha/MFA, configurar e-mail/ERP/VPN/Office,
+    solicitar acesso/software homologado e checar rede/impressora/periférico
+    pode ser N1 quando não houver indício de dano físico ou falha complexa.
 11. Qualquer pedido de acesso especial, privilegiado ou restrito é N3.
-12. Tipo de problema "defeito" nunca é N1; use no mínimo N2.
+12. Tipo de problema "defeito" com falha persistente, erro técnico, dano físico
+    ou necessidade de intervenção humana é N2. Defeito simples com verificação
+    inicial padronizada pode ser N1 apenas se a orientação resolver sem técnico.
 13. Prioridade ALTA nunca é N1.
 14. Em dúvida entre N1 e N2, use N2 (mais seguro).
 15. Responda SOMENTE JSON válido, sem markdown e sem comentários.
@@ -323,8 +331,8 @@ _SINAIS_NIVEL_N3 = (
     "super usuario",
     "privilegio",
     "privilegios",
-    "vpn",
-    "acesso remoto",
+    "acesso remoto restrito",
+    "acesso vpn privilegiado",
 )
 
 _SINAIS_NIVEL_N2 = (
@@ -381,6 +389,54 @@ _SINAIS_NIVEL_N1 = (
     "trocar senha",
     "alterar senha",
     "nova senha",
+    "desbloqueio de conta",
+    "conta bloqueada",
+    "desbloquear conta",
+    "problema de login",
+    "nao consigo fazer login",
+    "nao consigo entrar",
+    "mfa",
+    "autenticacao em dois fatores",
+    "autenticador",
+    "codigo mfa",
+    "configurar email",
+    "configurar outlook",
+    "configurar e mail",
+    "email corporativo",
+    "outlook",
+    "teams",
+    "onedrive",
+    "pacote office",
+    "office 365",
+    "microsoft 365",
+    "erp",
+    "crm",
+    "vpn",
+    "acesso vpn",
+    "configurar vpn",
+    "vpn nao conecta",
+    "instalar software homologado",
+    "software homologado",
+    "solicitar instalacao",
+    "solicito instalacao",
+    "instalacao de software",
+    "instalacao de software homologado",
+    "solicitar acesso padrao",
+    "solicito acesso",
+    "acesso padrao",
+    "verificar rede",
+    "verificar wifi",
+    "sem wifi",
+    "wifi nao conecta",
+    "impressora nao imprime",
+    "configurar impressora",
+    "fila de impressao",
+    "verificar impressora",
+    "periferico",
+    "teclado nao funciona",
+    "mouse nao funciona",
+    "headset nao funciona",
+    "monitor sem imagem",
     "criar usuario",
     "cadastrar usuario",
     "novo usuario",
@@ -434,16 +490,58 @@ def _nivel_por_regras(
         )
 
     tecnicos = _sinais_encontrados(texto_normalizado, _SINAIS_NIVEL_N2)
-    if tipo_problema == "defeito" or tecnicos:
-        motivos = list(dict.fromkeys(tecnicos))[:4]
-        if not motivos:
-            motivos = ["tipo de problema 'defeito'"]
+    padronizados = _sinais_encontrados(texto_normalizado, _SINAIS_NIVEL_N1)
+    dano_fisico = any(
+        s in texto_normalizado
+        for s in (
+            "quebrado", "dano fisico", "cheiro de queimado", "derramou", "nao liga",
+            "tela quebrada", "peca quebrada",
+        )
+    )
+    tecnicos_bloqueantes = [
+        s
+        for s in tecnicos
+        if s
+        not in {
+            "impressora",
+            "monitor",
+            "teclado",
+            "mouse",
+            "headset",
+            "rede",
+            "wifi",
+            "cabo",
+            "periferico",
+        }
+    ]
+
+    # Defeito pode ser N1 quando é claramente verificação inicial padronizada
+    # e não há sinal de dano físico/intervenção complexa.
+    if tipo_problema == "defeito":
+        if padronizados and not dano_fisico and not tecnicos_bloqueantes:
+            motivos = ", ".join(list(dict.fromkeys(padronizados))[:4])
+            return (
+                "N1",
+                0.68,
+                "Defeito com verificação inicial padronizada: " + motivos + ".",
+            )
+        motivos = list(dict.fromkeys(tecnicos or padronizados))[:4] or [
+            "tipo de problema 'defeito'"
+        ]
         return (
             "N2",
             0.72,
-            "Atendimento técnico necessário (hardware/defeito): "
+            "Atendimento técnico necessário (defeito/intervenção): "
             + ", ".join(motivos)
             + ".",
+        )
+
+    if tecnicos and not padronizados:
+        motivos = ", ".join(list(dict.fromkeys(tecnicos))[:4])
+        return (
+            "N2",
+            0.72,
+            "Atendimento técnico necessário: " + motivos + ".",
         )
 
     if prioridade == PrioridadeEnum.ALTA:
@@ -453,12 +551,12 @@ def _nivel_por_regras(
             "Prioridade ALTA exige atendimento humano; nível mantido em N2.",
         )
 
-    padronizados = _sinais_encontrados(texto_normalizado, _SINAIS_NIVEL_N1)
     if padronizados:
         motivos = ", ".join(list(dict.fromkeys(padronizados))[:4])
+        confianca = 0.72 if not tecnicos else 0.66
         return (
             "N1",
-            0.72,
+            confianca,
             f"Procedimento padronizado detectado por regras: {motivos}.",
         )
 

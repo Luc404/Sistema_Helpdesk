@@ -107,10 +107,13 @@ não revelar quais contas existem.
 
 ## O que o assistente virtual faz
 
-O assistente ajuda a resolver dúvidas do dia a dia: como abrir e acompanhar
-chamados, o que fazer quando algo não aparece ou dá erro, como agir quando o
-chamado está parado, como funciona a prioridade e como recuperar o acesso. Ele
-não altera chamados, não define prioridade manualmente e não executa ações.
+O assistente ajuda a resolver dúvidas do dia a dia e também orienta procedimentos
+padrão de N1: abertura e acompanhamento de chamados, status e prioridade,
+redefinição de senha, desbloqueio de conta, problemas de login/MFA, uso básico
+de e-mail, ERP, VPN e pacote Office, solicitações padrão de acesso ou instalação
+de softwares homologados, e verificações iniciais de rede, impressora ou
+periféricos. Ele orienta passo a passo, mas não executa ações reais no sistema
+(não cria conta, não redefine senha, não instala software, não altera chamados).
 Quando a resposta não estiver na base, ele orienta a usar "Conversas" ou abrir
 um chamado.
 
@@ -223,3 +226,64 @@ para que a equipe possa analisar o caso.
 - "Cadastro": na tela de login, clique em "Registrar-se".
 - "Esqueci a senha": use "Esqueceu a senha?" na tela de login.
 - "Contato": abra um chamado em "Novo chamado".
+
+## Redefinição de senha, desbloqueio de conta e problemas de login/MFA
+
+- Redefinição de senha: na tela de login, clique em "Esqueceu a senha?", informe seu e-mail, abra o link recebido (válido por 120 minutos, uso único) e defina uma nova senha com pelo menos 6 caracteres.
+- Senha expirada ou esquecida: use o fluxo "Esqueceu a senha?". Não compartilhe senha com ninguém.
+- Conta bloqueada ou inativa: confirme se o e-mail está correto e se a conta está ativa. Se estiver bloqueada/inativa, procure o administrador para reativação; o assistente não reativa contas.
+- Erro de login: verifique Caps Lock, e-mail digitado, conexão com a internet e tente redefinir a senha. Se houver mensagem de conta inativa, contate o administrador.
+- MFA/autenticação em dois fatores: confirme horário do celular, código correto e app autenticador atualizado. Se trocou de aparelho ou perdeu acesso ao MFA, abra um chamado ou procure o administrador para redefinição segura de MFA, com validação de identidade.
+- O assistente orienta esses passos, mas não executa reset de senha, desbloqueio ou alteração de MFA.
+
+## Dúvidas de uso e configurações básicas (e-mail, ERP, VPN, pacote Office)
+
+- E-mail (Outlook/Office 365): verifique login, conexão, caixa cheia, pasta spam/lixo eletrônico e regras de encaminhamento. Para configurar, use as credenciais corporativas e o app oficial; em caso de erro persistente, registre chamado com print e horário.
+- ERP (sistema interno): confirme login, perfil de acesso e módulo correto. Para dúvidas de uso, descreva a tela/campo e a ação desejada. Para erro do sistema, informe mensagem, horário e passos para reproduzir.
+- VPN: confirme internet ativa, credenciais, servidor/endereço correto e app atualizado. Teste desconectar/conectar; se falhar, colete mensagem de erro e abra chamado.
+- Pacote Office (Word, Excel, Teams, OneDrive): verifique se está logado com conta corporativa, atualização do app e conexão. Para Teams, confira microfone/câmera/permissões; para OneDrive, confira sincronização e espaço.
+- O assistente pode orientar configuração básica; alterações de permissão, instalação não homologada ou falhas complexas devem virar chamado.
+
+## Solicitações padrão de acesso ou instalação de softwares homologados
+
+- Acesso padrão: descreva qual sistema/recurso precisa, motivo, unidade/setor e prazo. A solicitação deve ser feita por chamado para registro e aprovação quando necessário.
+- Software homologado: verifique se o software está na lista aprovada pela empresa. Se estiver homologado, abra chamado solicitando instalação, informando nome do software, versão necessária e justificativa.
+- Instalação: o assistente pode orientar como solicitar; a instalação efetiva é feita pela equipe de TI conforme política.
+- Acesso privilegiado/restrito (administrador, pasta restrita, servidor, credenciais especiais) não é N1 automático: exige aprovação e atendimento humano (N3).
+- Nunca compartilhe credenciais ou solicite bypass de segurança.
+
+## Verificações iniciais de rede, impressora ou periféricos
+
+- Rede/Wi-Fi: confirme se o Wi-Fi está ligado, se está na rede correta, teste outro site/app, reinicie o adaptador e, se possível, teste cabo. Em VPN, valide conexão antes.
+- Impressora: verifique energia, cabos/rede, papel, fila de impressão, impressora padrão e mensagens no painel. Reinicie impressora e spooler se orientado pela TI.
+- Periféricos (monitor, teclado, mouse, headset): confira conexões, portas USB, baterias, drivers e teste em outra porta/dispositivo.
+- Se houver dano físico, cheiro de queimado, peça quebrada ou falha persistente após verificações básicas, abra chamado como defeito para atendimento técnico (N2).
+- O assistente orienta verificações iniciais; não executa acesso remoto nem troca hardware.
+
+## Treinamento: Processos e Ferramentas de Helpdesk
+
+- Ferramenta ITSM: abrir chamado com título claro, descrição completa, serviço/unidade corretos e tipo de problema (dúvida/defeito). Acompanhar em "Meus chamados" e responder validações.
+- Categorização e prioridade: a prioridade é automática (IA/regras). Descreva impacto real, pessoas afetadas, bloqueio e contorno. Não dependa de palavras como "urgente".
+- Gestão de SLA e filas: o sistema não promete SLA automático no assistente; siga os prazos definidos pela operação. Incidente = algo parou/falhou; requisição = pedido novo/serviço.
+- Base de Conhecimento (KB): antes de escalar, pesquise artigos/procedimentos, siga script de diagnóstico e registre o que foi testado.
+- Critérios de escalonamento N1→N2/N3: escalar para N2 quando houver defeito técnico, hardware, rede complexa, erro persistente ou necessidade de intervenção. Escalar para N3 quando houver acesso privilegiado/restrito, aprovação especial ou responsabilidade administrativa. Sempre incluir evidências: prints, logs, horário, usuário afetado, testes feitos e resultado.
+
+## Treinamento: Conhecimentos Técnicos Fundamentais
+
+- Gestão de acessos e identidade: reset de senha, desbloqueio e MFA exigem validação de identidade. Permissões no AD/Entra ID/Google Workspace seguem política e aprovação; não conceder acesso sem registro.
+- Sistemas operacionais e Office: suporte básico a Windows/macOS, Outlook, Teams, OneDrive e navegadores; coletar versão, mensagem de erro e passos reproduzidos.
+- Redes e conectividade: diagnóstico inicial de Wi-Fi, cabo, VPN, DNS e testes simples (ipconfig/ifconfig, ping, teste de outro dispositivo). Registrar evidências antes de escalar.
+- Periféricos e hardware leve: impressoras, monitores, headsets, teclado/mouse; verificar energia, conexão, driver e configuração padrão.
+- Sistemas internos: para ERP/CRM/sistema próprio, registrar módulo, ação, mensagem de erro e impacto no negócio.
+
+## Treinamento: Atendimento ao Cliente e Soft Skills
+
+- Escuta ativa e triagem: transforme "não funciona" em fatos: o que aconteceu, quando começou, quem é afetado, mensagem de erro, o que já foi testado e se há contorno.
+- Comunicação não técnica: explique em linguagem simples, confirme entendimento e informe próximo passo.
+- Gestão de conflitos: mantenha calma, empatia e foco na solução; não discutir com usuário frustrado. Registre fatos objetivamente no chamado.
+
+## Treinamento: Segurança da Informação e Conformidade
+
+- Engenharia social: valide identidade antes de resetar senha, liberar acesso ou alterar MFA. Desconfie de urgência suspeita e pedidos por canais não oficiais.
+- LGPD e dados sensíveis: não solicitar ou expor senha, token, dados pessoais desnecessários, prints com dados sensíveis ou gravações sem necessidade. Compartilhe apenas o mínimo necessário.
+- Boas práticas: registrar atendimentos no chamado, seguir princípio do menor privilégio e reportar incidentes de segurança imediatamente.

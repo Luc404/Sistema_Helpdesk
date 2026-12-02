@@ -59,6 +59,7 @@ export const DetalhesChamado = ({ chamado: chamadoProp, onFechar, onAtualizado }
   const [notaAvaliacao, setNotaAvaliacao] = useState(0);
   const [comentarioAvaliacao, setComentarioAvaliacao] = useState('');
   const [concluindo, setConcluindo] = useState(false);
+  const [confirmandoConclusao, setConfirmandoConclusao] = useState(false);
   const [avaliando, setAvaliando] = useState(false);
 
   const ticketId = chamadoProp?.id ?? null;
@@ -67,6 +68,7 @@ export const DetalhesChamado = ({ chamado: chamadoProp, onFechar, onAtualizado }
   if (chamadoProp !== propAnterior) {
     setPropAnterior(chamadoProp);
     setChamado(chamadoProp);
+    setConfirmandoConclusao(false);
   }
 
   const carregarMensagens = useCallback(async () => {
@@ -140,11 +142,6 @@ export const DetalhesChamado = ({ chamado: chamadoProp, onFechar, onAtualizado }
     setErroAcao('');
     setMensagemAcao('');
 
-    const confirmado = window.confirm(
-      'Marcar este chamado como concluído? Ele ficará aguardando a validação do solicitante.',
-    );
-    if (!confirmado) return;
-
     setConcluindo(true);
     try {
       const atualizado = await ticketFluxoService.concluirChamado(chamado.id);
@@ -158,6 +155,7 @@ export const DetalhesChamado = ({ chamado: chamadoProp, onFechar, onAtualizado }
       setErroAcao(extrairErro(falha));
     } finally {
       setConcluindo(false);
+      setConfirmandoConclusao(false);
     }
   };
 
@@ -376,23 +374,95 @@ export const DetalhesChamado = ({ chamado: chamadoProp, onFechar, onAtualizado }
 
         {podeConcluir && (
           <div className="col-12">
-            <div className="border rounded p-3 bg-light d-flex justify-content-between align-items-center gap-2 flex-wrap">
-              <div>
-                <strong>Concluir atendimento</strong>
-                <p className="small text-muted mb-0">
-                  Ao concluir, o chamado ficará aguardando a validação do solicitante.
-                </p>
+            {confirmandoConclusao ? (
+              <div className="card border-success shadow-sm">
+                <div className="card-header bg-success text-white d-flex align-items-center gap-2 py-2">
+                  <i className="bi bi-patch-check-fill"></i>
+                  <strong>Confirmar conclusão do chamado</strong>
+                </div>
+                <div className="card-body">
+                  <p className="mb-2">
+                    Você está prestes a marcar o chamado{' '}
+                    <strong>
+                      #{chamado.id} — {chamado.titulo}
+                    </strong>{' '}
+                    como concluído.
+                  </p>
+
+                  <div className="d-flex flex-wrap gap-2 mb-3">
+                    <span className="badge text-bg-light border">
+                      <i className="bi bi-person me-1"></i>
+                      {chamado.cliente_nome}
+                    </span>
+                    <span
+                      className={`badge ${PRIORIDADE_COR[chamado.prioridade] || 'text-bg-secondary'}`}
+                    >
+                      {PRIORIDADE_LABEL[chamado.prioridade] || chamado.prioridade}
+                    </span>
+                  </div>
+
+                  <div className="alert alert-warning py-2 small d-flex gap-2 mb-3">
+                    <i className="bi bi-info-circle-fill"></i>
+                    <span>
+                      O chamado ficará{' '}
+                      <strong>aguardando a validação do solicitante</strong>. Se o
+                      problema não foi resolvido, o solicitante poderá reabri-lo com
+                      um feedback.
+                    </span>
+                  </div>
+
+                  <div className="d-flex gap-2 justify-content-end flex-wrap">
+                    <button
+                      type="button"
+                      className="btn btn-outline-secondary btn-sm"
+                      onClick={() => setConfirmandoConclusao(false)}
+                      disabled={concluindo}
+                    >
+                      Cancelar
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-success btn-sm"
+                      onClick={concluir}
+                      disabled={concluindo}
+                    >
+                      <i className="bi bi-check2-circle me-1"></i>
+                      {concluindo ? 'Concluindo...' : 'Sim, marcar como concluído'}
+                    </button>
+                  </div>
+                </div>
               </div>
-              <button
-                type="button"
-                className="btn btn-success btn-sm"
-                onClick={concluir}
-                disabled={concluindo}
-              >
-                <i className="bi bi-check2-circle me-1"></i>
-                {concluindo ? 'Concluindo...' : 'Marcar como concluído'}
-              </button>
-            </div>
+            ) : (
+              <div className="card border-0 shadow-sm">
+                <div className="card-body d-flex justify-content-between align-items-center gap-3 flex-wrap">
+                  <div className="d-flex align-items-center gap-3">
+                    <div
+                      className="rounded-circle bg-success-subtle text-success-emphasis d-flex align-items-center justify-content-center flex-shrink-0"
+                      style={{ width: 44, height: 44 }}
+                      aria-hidden="true"
+                    >
+                      <i className="bi bi-check2-circle fs-5"></i>
+                    </div>
+                    <div>
+                      <strong className="d-block">Concluir atendimento</strong>
+                      <span className="small text-muted">
+                        Ao concluir, o chamado ficará aguardando a validação do
+                        solicitante.
+                      </span>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-success btn-sm text-nowrap"
+                    onClick={() => setConfirmandoConclusao(true)}
+                    disabled={concluindo}
+                  >
+                    <i className="bi bi-check2-circle me-1"></i>
+                    Marcar como concluído
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

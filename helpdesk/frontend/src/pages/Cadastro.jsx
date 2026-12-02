@@ -232,13 +232,13 @@ export default function Cadastro() {
               <div className="d-flex flex-column flex-sm-row align-items-center justify-content-between gap-2 mt-4">
                 <button
                   type="button"
-                  className="btn btn-light rounded-pill px-5 py-2 fw-bold text-secondary text-uppercase flex-fill"
+                  className="btn btn-light rounded-pill px-5 py-2 fw-bold text-dark text-uppercase flex-fill"
                   onClick={() => navigate('/')}
                   >
                   Voltar
                 </button>
 
-                <button type="submit" disabled={enviando} className="btn btn-light rounded-pill px-5 py-2 fw-bold text-secondary text-uppercase flex-fill">
+                <button type="submit" disabled={enviando} className="btn btn-light rounded-pill px-5 py-2 fw-bold text-dark text-uppercase flex-fill">
                   {enviando ? 'Criando...' : 'Criar'}
                 </button>
               </div>
